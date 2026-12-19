@@ -11,6 +11,7 @@ import {
   Pencil,
   RotateCcw,
   ScanSearch,
+  PanelRightClose,
 } from 'lucide-react';
 import {
   Annotation,
@@ -36,6 +37,7 @@ interface InspectorPanelProps {
   onImportJson: (file: File) => void;
   onExportPng: () => void;
   onOpenAutoAnnotate: () => void;
+  onClose?: () => void;
 }
 
 const SHAPE_LABEL: Record<Annotation['shape'], string> = {
@@ -69,6 +71,7 @@ export function InspectorPanel({
   onImportJson,
   onExportPng,
   onOpenAutoAnnotate,
+  onClose,
 }: InspectorPanelProps) {
   const [tab, setTab] = useState<'annotations' | 'info'>('annotations');
   const [scope, setScope] = useState<'all' | 'page'>('all');
@@ -125,14 +128,14 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="w-[314px] shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden">
-      {/* Top tab switch */}
-      <div className="px-4 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
+    <aside className="w-[88vw] max-w-[324px] lg:w-[314px] lg:max-w-none shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl lg:shadow-none">
+      {/* Top tab switch + close button */}
+      <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
+        <div className="flex-1 grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
           <button
             type="button"
             onClick={() => setTab('annotations')}
-            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors tabular-nums cursor-pointer ${
+            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors tabular-nums whitespace-nowrap cursor-pointer ${
               tab === 'annotations'
                 ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -143,7 +146,7 @@ export function InspectorPanel({
           <button
             type="button"
             onClick={() => setTab('info')}
-            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
               tab === 'info'
                 ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -152,6 +155,17 @@ export function InspectorPanel({
             Detail &amp; Ekspor
           </button>
         </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            title="Tutup panel anotasi ke samping"
+            aria-label="Tutup panel anotasi"
+            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+          >
+            <PanelRightClose className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {tab === 'annotations' ? (

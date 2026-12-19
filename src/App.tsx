@@ -75,7 +75,9 @@ export default function App() {
   const [zoom, setZoom] = useState(0.75);
   const [rotation, setRotation] = useState(0);
   const [showAnnotations, setShowAnnotations] = useState(true);
-  const [showMinimap, setShowMinimap] = useState(true);
+  const [showMinimap, setShowMinimap] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [showLeftSidebar, setShowLeftSidebar] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
@@ -511,6 +513,9 @@ export default function App() {
     setActivePage(1);
     setRotation(0);
     setSelectedAnnotationId(null);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setShowLeftSidebar(false);
+    }
   }, []);
 
   const handleSelectAnnotationFromList = useCallback((ann: Annotation, jumpTo: boolean) => {
@@ -520,6 +525,9 @@ export default function App() {
       setActivePage(ann.page);
     }
     setShowAnnotations(true);
+    if (jumpTo && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setShowRightPanel(false);
+    }
     if (jumpTo) {
       const pt = getAnnotationFocusPoint(ann);
       if (switchingPage) {
@@ -545,7 +553,7 @@ export default function App() {
         sourceEl,
         filename: activeDoc.name,
         page: activePage,
-        rotation,
+        rotation: viewportRef.current?.getEffectiveRotation() ?? rotation,
         annotations: pageAnnotations,
         showAnnotations,
       });
@@ -733,9 +741,29 @@ export default function App() {
         onOpenFiles={() => filesInputRef.current?.click()}
       />
 
-      {/* Main workspace split */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {showLeftSidebar && (
+      {/* Main workspace split with smooth collapsible side panels / mobile slide-out drawers */}
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+        {/* Mobile backdrop when either drawer is open */}
+        {(showLeftSidebar || showRightPanel) && (
+          <div
+            onClick={() => {
+              setShowLeftSidebar(false);
+              setShowRightPanel(false);
+            }}
+            aria-hidden="true"
+            className="lg:hidden absolute inset-0 z-30 bg-slate-950/35 backdrop-blur-[1px] transition-opacity"
+          />
+        )}
+
+        {/* Left File & TOC Drawer (slide-out overlay on <lg, smooth side collapse on lg+) */}
+        <div
+          className={`absolute inset-y-0 left-0 z-40 lg:static lg:z-auto h-full transition-all duration-200 ease-out ${
+            showLeftSidebar
+              ? 'translate-x-0 lg:w-[278px] lg:opacity-100'
+              : '-translate-x-full lg:translate-x-0 lg:w-0 lg:opacity-0 lg:pointer-events-none'
+          } overflow-hidden shrink-0`}
+          aria-hidden={!showLeftSidebar}
+        >
           <FolderSidebar
             folderName={folderName}
             files={files}
@@ -748,11 +776,15 @@ export default function App() {
             onJumpToPage={(page) => {
               setActivePage(page);
               setSelectedAnnotationId(null);
+              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                setShowLeftSidebar(false);
+              }
             }}
             onOpenFolder={() => folderInputRef.current?.click()}
             onResetSample={handleResetSample}
+            onClose={() => setShowLeftSidebar(false)}
           />
-        )}
+        </div>
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           <CanvasToolbar
@@ -791,6 +823,8 @@ export default function App() {
             rotation={rotation}
             showAnnotations={showAnnotations}
             showMinimap={showMinimap}
+            showLeftSidebar={showLeftSidebar}
+            showRightPanel={showRightPanel}
             isSpacePressed={isSpacePressed}
             hasPrevFile={activeIndex > 0}
             hasNextFile={activeIndex >= 0 && activeIndex < files.length - 1}
@@ -813,10 +847,22 @@ export default function App() {
             onDeleteAnnotation={handleDeleteAnnotation}
             onOpenFolder={() => folderInputRef.current?.click()}
             onResetToolToSelect={() => setActiveTool('select')}
+            onToggleLeftSidebar={() => setShowLeftSidebar((v) => !v)}
+            onToggleRightPanel={() => setShowRightPanel((v) => !v)}
+            onCloseMinimap={() => setShowMinimap(false)}
+            onRotate={() => setRotation((r) => (r + 90) % 360)}
           />
         </main>
 
-        {showRightPanel && (
+        {/* Right Annotations Drawer (slide-out overlay on <lg, smooth side collapse on lg+) */}
+        <div
+          className={`absolute inset-y-0 right-0 z-40 lg:static lg:z-auto h-full transition-all duration-200 ease-out ${
+            showRightPanel
+              ? 'translate-x-0 lg:w-[314px] lg:opacity-100'
+              : 'translate-x-full lg:translate-x-0 lg:w-0 lg:opacity-0 lg:pointer-events-none'
+          } overflow-hidden shrink-0`}
+          aria-hidden={!showRightPanel}
+        >
           <InspectorPanel
             activeDoc={activeDoc}
             activePage={activePage}
@@ -832,8 +878,9 @@ export default function App() {
             onImportJson={handleImportJson}
             onExportPng={handleExportPng}
             onOpenAutoAnnotate={() => setShowAutoAnnotate(true)}
+            onClose={() => setShowRightPanel(false)}
           />
-        )}
+        </div>
       </div>
 
       {/* Drag & drop overlay */}

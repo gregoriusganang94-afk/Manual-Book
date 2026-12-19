@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Upload,
   Bookmark,
+  PanelLeftClose,
 } from 'lucide-react';
 import { DocFile, FileFilter, formatBytes } from '../types/doc';
 
@@ -23,6 +24,7 @@ interface FolderSidebarProps {
   onJumpToPage: (page: number) => void;
   onOpenFolder: () => void;
   onResetSample: () => void;
+  onClose?: () => void;
 }
 
 export function FolderSidebar({
@@ -37,6 +39,7 @@ export function FolderSidebar({
   onJumpToPage,
   onOpenFolder,
   onResetSample,
+  onClose,
 }: FolderSidebarProps) {
   const hasBookmarks = Boolean(activeDoc?.bookmarks && activeDoc.bookmarks.length > 0);
   const [sidebarTab, setSidebarTab] = useState<'toc' | 'files'>(hasBookmarks ? 'toc' : 'files');
@@ -94,7 +97,7 @@ export function FolderSidebar({
   }, [activeDoc?.bookmarks, tocQuery]);
 
   return (
-    <aside className="w-[278px] shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden">
+    <aside className="w-[86vw] max-w-[300px] lg:w-[278px] lg:max-w-none shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl lg:shadow-none">
       {/* Header */}
       <div className="px-4 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div className="flex items-start justify-between gap-2">
@@ -112,17 +115,30 @@ export function FolderSidebar({
               )}
             </p>
           </div>
-          {!isSampleFolder && (
-            <button
-              type="button"
-              onClick={onResetSample}
-              title="Kembali ke file DryStar 2000"
-              aria-label="Kembali ke file DryStar 2000"
-              className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <div className="flex items-center gap-0.5 shrink-0">
+            {!isSampleFolder && (
+              <button
+                type="button"
+                onClick={onResetSample}
+                title="Kembali ke file DryStar 2000"
+                aria-label="Kembali ke file DryStar 2000"
+                className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="Tutup panel file ke samping"
+                aria-label="Tutup panel file"
+                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Switcher when PDF has bookmarks/TOC */}

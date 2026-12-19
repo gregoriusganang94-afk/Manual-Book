@@ -17,6 +17,11 @@ import {
   Loader2,
   ZoomIn,
   ZoomOut,
+  RotateCw,
+  GripHorizontal,
+  GripVertical,
+  PanelLeftOpen,
+  PanelRightOpen,
 } from 'lucide-react';
 import {
   Annotation,
@@ -30,6 +35,7 @@ import { isRenderCancelledError, renderPdfPageToCanvas } from '../utils/pdfHelpe
 
 export interface DocumentViewportHandle {
   getSourceElement: () => HTMLImageElement | HTMLCanvasElement | null;
+  getEffectiveRotation: () => number;
   fitView: () => void;
   reset100: () => void;
   zoomBy: (factor: number) => void;
@@ -46,6 +52,8 @@ interface DocumentViewportProps {
   rotation: number;
   showAnnotations: boolean;
   showMinimap: boolean;
+  showLeftSidebar: boolean;
+  showRightPanel: boolean;
   isSpacePressed: boolean;
   hasPrevFile: boolean;
   hasNextFile: boolean;
@@ -59,6 +67,38 @@ interface DocumentViewportProps {
   onDeleteAnnotation: (id: string) => void;
   onOpenFolder: () => void;
   onResetToolToSelect: () => void;
+  onToggleLeftSidebar: () => void;
+  onToggleRightPanel: () => void;
+  onCloseMinimap: () => void;
+  onRotate: () => void;
+}
+
+type FitMode = 'page' | 'width';
+
+const MINIMAP_POS_KEY = 'skemamesin_minimap_pos_v1';
+const ZOOMBAR_POS_KEY = 'skemamesin_zoombar_pos_v1';
+
+function loadSavedPos(key: string): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+      return { x: parsed.x, y: parsed.y };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function savePos(key: string, pos: { x: number; y: number } | null) {
+  try {
+    if (!pos) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(pos));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 type DraftState =
@@ -79,6 +119,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       rotation,
       showAnnotations,
       showMinimap,
+      showLeftSidebar,
+      showRightPanel,
       isSpacePressed,
       hasPrevFile,
       hasNextFile,
@@ -91,6 +133,10 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       onUpdateAnnotation,
       onDeleteAnnotation,
       onOpenFolder,
+      onToggleLeftSidebar,
+      onToggleRightPanel,
+      onCloseMinimap,
+      onRotate,
     },
     ref
   ) {
@@ -98,6 +144,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const imgRef = useRef<HTMLImageElement>(null);
     const pdfCanvasRef = useRef<HTMLCanvasElement>(null);
     const pdfRenderCancelRef = useRef<(() => void) | null>(null);
+    const minimapElRef = useRef<HTMLDivElement>(null);
+    const zoomBarElRef = useRef<HTMLDivElement>(null);
 
     const [sheetSize, setSheetSize] = useState<{ width: number; height: number }>({
       width: 1200,
@@ -105,6 +153,11 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     });
     const [zoom, setZoom] = useState(0.75);
     const [pan, setPan] = useState({ x: 0, y: 0 });
+    const [fitMode, setFitMode] = useState<FitMode>(() =>
+      typeof window !== 'undefined' && window.innerWidth < window.innerHeight && window.innerWidth < 900
+        ? 'width'
+        : 'page'
+    );
     const [isPanning, setIsPanning] = useState(false);
     const [isInteracting, setIsInteracting] = useState(false);
     const [draft, setDraft] = useState<DraftState | null>(null);
@@ -112,7 +165,27 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const [loadError, setLoadError] = useState<string | null>(null);
     const [pdfMinimapUrl, setPdfMinimapUrl] = useState<string | null>(null);
     const [pageInput, setPageInput] = useState(String(activePage));
-    const [containerSize, setContainerSize] = useState({ width: 900, height: 650 });
+    const [containerSize, setContainerSize] = useState({
+      width: typeof window !== 'undefined' ? window.innerWidth : 900,
+      height: typeof window !== 'undefined' ? Math.max(360, window.innerHeight - 104) : 650,
+    });
+
+    // Draggable overlay positions (null = default corner/center position)
+    const [minimapPos, setMinimapPos] = useState<{ x: number; y: number } | null>(() =>
+      loadSavedPos(MINIMAP_POS_KEY)
+    );
+    const [zoomBarPos, setZoomBarPos] = useState<{ x: number; y: number } | null>(() =>
+      loadSavedPos(ZOOMBAR_POS_KEY)
+    );
+    const widgetDragRef = useRef<{
+      target: 'minimap' | 'zoombar';
+      startClientX: number;
+      startClientY: number;
+      startX: number;
+      startY: number;
+      width: number;
+      height: number;
+    } | null>(null);
 
     const panStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number } | null>(
       null
@@ -130,12 +203,17 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const pointerMovedRef = useRef(false);
     const lastFittedDocRef = useRef<string | null>(null);
     const rotationRef = useRef(rotation);
+    const fitModeRef = useRef<FitMode>(fitMode);
     const zoomRef = useRef(zoom);
     const panRef = useRef(pan);
 
     useEffect(() => {
       rotationRef.current = rotation;
     }, [rotation]);
+
+    useEffect(() => {
+      fitModeRef.current = fitMode;
+    }, [fitMode]);
 
     useEffect(() => {
       zoomRef.current = zoom;
@@ -163,14 +241,34 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       return () => ro.disconnect();
     }, []);
 
+    // Smart portrait phone view: auto-rotate landscape diagrams 90° so they fill portrait phones upright
+    const isPortraitViewport =
+      containerSize.width < containerSize.height && containerSize.width < 900;
+    const isLandscapeSheet = sheetSize.width > sheetSize.height * 1.08;
+    const isAutoRotatedForPortrait = isPortraitViewport && isLandscapeSheet;
+    const effectiveRotation = (((rotation + (isAutoRotatedForPortrait ? 90 : 0)) % 360) + 360) % 360;
+    const effRotRef = useRef(effectiveRotation);
+    useEffect(() => {
+      effRotRef.current = effectiveRotation;
+    }, [effectiveRotation]);
+
     // Compute rotated dimensions
-    const rotNorm = ((rotation % 360) + 360) % 360;
+    const rotNorm = effectiveRotation;
     const isSwapped = rotNorm === 90 || rotNorm === 270;
     const rotatedW = isSwapped ? sheetSize.height : sheetSize.width;
     const rotatedH = isSwapped ? sheetSize.width : sheetSize.height;
 
+    const getEffectiveRotForSheet = useCallback((sW: number, sH: number, userRot: number) => {
+      const el = containerRef.current;
+      const vW = el?.clientWidth ?? containerSize.width;
+      const vH = el?.clientHeight ?? containerSize.height;
+      const isPort = vW < vH && vW < 900;
+      const isLand = sW > sH * 1.08;
+      return (((userRot + (isPort && isLand ? 90 : 0)) % 360) + 360) % 360;
+    }, [containerSize.width, containerSize.height]);
+
     const calcFitZoom = useCallback(
-      (sW: number, sH: number, rot: number) => {
+      (sW: number, sH: number, rot: number, mode: FitMode = 'page') => {
         const el = containerRef.current;
         if (!el) return 0.7;
         const rNorm = ((rot % 360) + 360) % 360;
@@ -178,8 +276,13 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const effW = swap ? sH : sW;
         const effH = swap ? sW : sH;
         const isMobile = el.clientWidth < 640;
-        const padX = isMobile ? 20 : 56;
-        const padY = isMobile ? 116 : 72;
+        if (mode === 'width') {
+          const padX = isMobile ? 12 : 40;
+          const availW = Math.max(160, el.clientWidth - padX);
+          return Math.max(0.15, Math.min(2.2, availW / effW));
+        }
+        const padX = isMobile ? 16 : 56;
+        const padY = isMobile ? 112 : 72;
         const availW = Math.max(160, el.clientWidth - padX);
         const availH = Math.max(160, el.clientHeight - padY);
         const raw = Math.min(availW / effW, availH / effH);
@@ -188,8 +291,30 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       []
     );
 
+    const calcFitPan = useCallback(
+      (sW: number, sH: number, rot: number, targetZoom: number, mode: FitMode) => {
+        if (mode !== 'width') return { x: 0, y: 0 };
+        const el = containerRef.current;
+        if (!el) return { x: 0, y: 0 };
+        const rNorm = ((rot % 360) + 360) % 360;
+        const swap = rNorm === 90 || rNorm === 270;
+        const effH = (swap ? sW : sH) * targetZoom;
+        const viewH = el.clientHeight;
+        if (effH <= viewH - 16) return { x: 0, y: 0 };
+        const topPad = el.clientWidth < 640 ? 10 : 18;
+        return { x: 0, y: (effH - viewH) / 2 + topPad };
+      },
+      []
+    );
+
     const clampPan = useCallback(
-      (nextPan: { x: number; y: number }, targetZoom: number, sW = sheetSize.width, sH = sheetSize.height, rot = rotation) => {
+      (
+        nextPan: { x: number; y: number },
+        targetZoom: number,
+        sW = sheetSize.width,
+        sH = sheetSize.height,
+        rot = effRotRef.current
+      ) => {
         const el = containerRef.current;
         if (!el) return { x: 0, y: 0 };
         const rNorm = ((rot % 360) + 360) % 360;
@@ -199,25 +324,45 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const viewW = el.clientWidth;
         const viewH = el.clientHeight;
         // If sheet fits comfortably inside viewport, lock axis centered so it never drifts away
-        const maxPanX = effW <= viewW - 16 ? 0 : (effW - viewW) / 2 + 40;
-        const maxPanY = effH <= viewH - 16 ? 0 : (effH - viewH) / 2 + 48;
+        const maxPanX = effW <= viewW - 12 ? 0 : (effW - viewW) / 2 + 40;
+        const maxPanY = effH <= viewH - 12 ? 0 : (effH - viewH) / 2 + 64;
         return {
           x: Math.max(-maxPanX, Math.min(maxPanX, nextPan.x)),
           y: Math.max(-maxPanY, Math.min(maxPanY, nextPan.y)),
         };
       },
-      [sheetSize.width, sheetSize.height, rotation]
+      [sheetSize.width, sheetSize.height]
     );
 
-    const fitZoom = calcFitZoom(sheetSize.width, sheetSize.height, rotation);
-    const isNearFit = Math.abs(zoom - fitZoom) < 0.04;
+    const fitPageZoom = calcFitZoom(sheetSize.width, sheetSize.height, rotNorm, 'page');
+    const fitWidthZoom = calcFitZoom(sheetSize.width, sheetSize.height, rotNorm, 'width');
+    const isNearFitPage = Math.abs(zoom - fitPageZoom) < 0.04;
+    const isNearFitWidth = Math.abs(zoom - fitWidthZoom) < 0.04;
+
+    const applyFit = useCallback(
+      (mode: FitMode) => {
+        setIsInteracting(false);
+        setFitMode(mode);
+        const effR = effRotRef.current;
+        const nextZ = calcFitZoom(sheetSize.width, sheetSize.height, effR, mode);
+        const nextPan = calcFitPan(sheetSize.width, sheetSize.height, effR, nextZ, mode);
+        setZoom(nextZ);
+        setPan(clampPan(nextPan, nextZ, sheetSize.width, sheetSize.height, effR));
+      },
+      [calcFitZoom, calcFitPan, clampPan, sheetSize.width, sheetSize.height]
+    );
 
     const fitView = useCallback(() => {
-      setIsInteracting(false);
-      const nextZ = calcFitZoom(sheetSize.width, sheetSize.height, rotation);
-      setZoom(nextZ);
-      setPan({ x: 0, y: 0 });
-    }, [calcFitZoom, sheetSize.width, sheetSize.height, rotation]);
+      applyFit('page');
+    }, [applyFit]);
+
+    const cycleFitModeMobile = useCallback(() => {
+      if (isNearFitWidth && Math.abs(fitWidthZoom - fitPageZoom) > 0.05) {
+        applyFit('page');
+      } else {
+        applyFit('width');
+      }
+    }, [applyFit, fitPageZoom, fitWidthZoom, isNearFitWidth]);
 
     const reset100 = useCallback(() => {
       setIsInteracting(false);
@@ -228,7 +373,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const zoomBy = useCallback(
       (factor: number) => {
         setIsInteracting(false);
-        const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+        const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, effRotRef.current, 'page'));
         const prevZoom = zoomRef.current;
         const nextZoom = Math.max(minZ, Math.min(4.5, prevZoom * factor));
         const ratio = nextZoom / prevZoom;
@@ -239,7 +384,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         setZoom(nextZoom);
         setPan(nextPan);
       },
-      [calcFitZoom, clampPan, sheetSize.width, sheetSize.height, rotation]
+      [calcFitZoom, clampPan, sheetSize.width, sheetSize.height]
     );
 
     const focusPoint = useCallback(
@@ -248,19 +393,121 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const targetZoom = Math.max(zoomRef.current, minZoom ?? 1.25);
         const dx = (point.x - 0.5) * sheetSize.width;
         const dy = (point.y - 0.5) * sheetSize.height;
-        const rad = (rotNorm * Math.PI) / 180;
+        const rad = (effRotRef.current * Math.PI) / 180;
         const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
         const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
         setZoom(targetZoom);
         setPan(clampPan({ x: -rx * targetZoom, y: -ry * targetZoom }, targetZoom));
       },
-      [clampPan, sheetSize.width, sheetSize.height, rotNorm]
+      [clampPan, sheetSize.width, sheetSize.height]
     );
 
-    // Re-clamp pan whenever container resizes or user rotates sheet
+    // Clamp draggable overlay widgets inside viewport bounds
+    const clampWidgetPos = useCallback(
+      (x: number, y: number, w: number, h: number) => {
+        const margin = 8;
+        const maxX = Math.max(margin, containerSize.width - w - margin);
+        const maxY = Math.max(margin, containerSize.height - h - margin);
+        return {
+          x: Math.round(Math.max(margin, Math.min(maxX, x))),
+          y: Math.round(Math.max(margin, Math.min(maxY, y))),
+        };
+      },
+      [containerSize.width, containerSize.height]
+    );
+
+    // Re-clamp pan and dragged widgets whenever container resizes or user rotates sheet
     useEffect(() => {
       setPan((prev) => clampPan(prev, zoomRef.current));
-    }, [containerSize.width, containerSize.height, rotation, clampPan]);
+      setMinimapPos((prev) => {
+        if (!prev || !minimapElRef.current) return prev;
+        return clampWidgetPos(
+          prev.x,
+          prev.y,
+          minimapElRef.current.offsetWidth || 128,
+          minimapElRef.current.offsetHeight || 128
+        );
+      });
+      setZoomBarPos((prev) => {
+        if (!prev || !zoomBarElRef.current) return prev;
+        return clampWidgetPos(
+          prev.x,
+          prev.y,
+          zoomBarElRef.current.offsetWidth || 210,
+          zoomBarElRef.current.offsetHeight || 46
+        );
+      });
+    }, [containerSize.width, containerSize.height, effectiveRotation, clampPan, clampWidgetPos]);
+
+    // Refit smoothly when user taps manual Rotate
+    const prevUserRotationRef = useRef(rotation);
+    useEffect(() => {
+      if (prevUserRotationRef.current === rotation) return;
+      prevUserRotationRef.current = rotation;
+      const effR = getEffectiveRotForSheet(sheetSize.width, sheetSize.height, rotation);
+      const mode = fitModeRef.current;
+      const nextZ = calcFitZoom(sheetSize.width, sheetSize.height, effR, mode);
+      const nextPan = calcFitPan(sheetSize.width, sheetSize.height, effR, nextZ, mode);
+      setZoom(nextZ);
+      setPan(clampPan(nextPan, nextZ, sheetSize.width, sheetSize.height, effR));
+    }, [rotation, sheetSize.width, sheetSize.height, getEffectiveRotForSheet, calcFitZoom, calcFitPan, clampPan]);
+
+    const startWidgetDrag = (
+      target: 'minimap' | 'zoombar',
+      e: React.PointerEvent<HTMLElement>
+    ) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const widgetEl = target === 'minimap' ? minimapElRef.current : zoomBarElRef.current;
+      const containerEl = containerRef.current;
+      if (!widgetEl || !containerEl) return;
+      const wRect = widgetEl.getBoundingClientRect();
+      const cRect = containerEl.getBoundingClientRect();
+      widgetDragRef.current = {
+        target,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startX: wRect.left - cRect.left,
+        startY: wRect.top - cRect.top,
+        width: wRect.width,
+        height: wRect.height,
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+
+    const moveWidgetDrag = (e: React.PointerEvent<HTMLElement>) => {
+      const drag = widgetDragRef.current;
+      if (!drag) return;
+      e.stopPropagation();
+      const next = clampWidgetPos(
+        drag.startX + (e.clientX - drag.startClientX),
+        drag.startY + (e.clientY - drag.startClientY),
+        drag.width,
+        drag.height
+      );
+      if (drag.target === 'minimap') setMinimapPos(next);
+      else setZoomBarPos(next);
+    };
+
+    const endWidgetDrag = (e: React.PointerEvent<HTMLElement>) => {
+      const drag = widgetDragRef.current;
+      if (!drag) return;
+      e.stopPropagation();
+      const next = clampWidgetPos(
+        drag.startX + (e.clientX - drag.startClientX),
+        drag.startY + (e.clientY - drag.startClientY),
+        drag.width,
+        drag.height
+      );
+      if (drag.target === 'minimap') {
+        setMinimapPos(next);
+        savePos(MINIMAP_POS_KEY, next);
+      } else {
+        setZoomBarPos(next);
+        savePos(ZOOMBAR_POS_KEY, next);
+      }
+      widgetDragRef.current = null;
+    };
 
     useImperativeHandle(
       ref,
@@ -269,6 +516,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           if (!activeDoc) return null;
           return activeDoc.kind === 'pdf' ? pdfCanvasRef.current : imgRef.current;
         },
+        getEffectiveRotation: () => effRotRef.current,
         fitView,
         reset100,
         zoomBy,
@@ -317,8 +565,12 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           const fitKey = `${activeDoc.id}-${activePage}`;
           if (lastFittedDocRef.current !== fitKey) {
             lastFittedDocRef.current = fitKey;
-            setZoom(calcFitZoom(displayW, displayH, rotationRef.current));
-            setPan({ x: 0, y: 0 });
+            const effR = getEffectiveRotForSheet(displayW, displayH, rotationRef.current);
+            const mode = fitModeRef.current;
+            const nextZ = calcFitZoom(displayW, displayH, effR, mode);
+            const nextPan = calcFitPan(displayW, displayH, effR, nextZ, mode);
+            setZoom(nextZ);
+            setPan(clampPan(nextPan, nextZ, displayW, displayH, effR));
           }
         })
         .catch((err) => {
@@ -331,7 +583,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         cancelled = true;
         pdfRenderCancelRef.current?.();
       };
-    }, [activeDoc, activePage, calcFitZoom]);
+    }, [activeDoc, activePage, calcFitZoom, calcFitPan, clampPan, getEffectiveRotForSheet]);
 
     // Reset loadError when switching doc
     useEffect(() => {
@@ -358,8 +610,12 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
 
       if (activeDoc && lastFittedDocRef.current !== activeDoc.id) {
         lastFittedDocRef.current = activeDoc.id;
-        setZoom(calcFitZoom(w, h, rotation));
-        setPan({ x: 0, y: 0 });
+        const effR = getEffectiveRotForSheet(w, h, rotationRef.current);
+        const mode = fitModeRef.current;
+        const nextZ = calcFitZoom(w, h, effR, mode);
+        const nextPan = calcFitPan(w, h, effR, nextZ, mode);
+        setZoom(nextZ);
+        setPan(clampPan(nextPan, nextZ, w, h, effR));
       }
     };
 
@@ -410,7 +666,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
 
       const factor = Math.exp(-e.deltaY * 0.0016);
       const prevZoom = zoomRef.current;
-      const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+      const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, effRotRef.current, 'page'));
       const nextZoom = Math.max(minZ, Math.min(4.5, prevZoom * factor));
       const ratio = nextZoom / prevZoom;
       const rawPan = {
@@ -426,11 +682,10 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       const el = containerRef.current;
       if (!el) return;
       setIsInteracting(false);
-      const currentFit = calcFitZoom(sheetSize.width, sheetSize.height, rotation);
+      const currentFit = calcFitZoom(sheetSize.width, sheetSize.height, effRotRef.current, 'page');
       const currentZoom = zoomRef.current;
       if (currentZoom > currentFit * 1.35) {
-        setZoom(currentFit);
-        setPan({ x: 0, y: 0 });
+        applyFit('page');
         return;
       }
       const rect = el.getBoundingClientRect();
@@ -562,7 +817,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const midX = (pts[0].x + pts[1].x) / 2 - cx;
         const midY = (pts[0].y + pts[1].y) / 2 - cy;
         const p = pinchRef.current;
-        const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+        const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, effRotRef.current, 'page'));
         const nextZoom = Math.max(minZ, Math.min(4.5, p.startZoom * (dist / p.startDist)));
         const ratio = nextZoom / p.startZoom;
         const rawPan = {
@@ -742,10 +997,11 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         ? 'cursor-grab'
         : 'cursor-crosshair';
 
-    // Minimap math
+    // Minimap math (compact on mobile so it stays out of the way)
     const minimapSrc = activeDoc?.kind === 'pdf' ? pdfMinimapUrl : activeDoc?.url;
-    const miniBoxW = 168;
-    const miniScale = miniBoxW / Math.max(rotatedW, rotatedH);
+    const isNarrowScreen = containerSize.width < 640;
+    const miniBoxSize = isNarrowScreen ? 116 : 168;
+    const miniScale = miniBoxSize / Math.max(rotatedW, rotatedH);
     const miniW = Math.round(rotatedW * miniScale);
     const miniH = Math.round(rotatedH * miniScale);
     const viewW = Math.min(miniW, (containerSize.width / zoom) * miniScale);
@@ -759,7 +1015,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       const clickY = e.clientY - rect.top;
       const targetPanX = -((clickX - miniW / 2) / miniScale) * zoom;
       const targetPanY = -((clickY - miniH / 2) / miniScale) * zoom;
-      setPan({ x: targetPanX, y: targetPanY });
+      setPan(clampPan({ x: targetPanX, y: targetPanY }, zoom));
     };
 
     const submitPageJump = (e: React.FormEvent) => {
@@ -1289,38 +1545,101 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           </div>
         )}
 
-        {/* Simple Mobile-Friendly Floating Zoom Bar (right above bottom nav) */}
+        {/* Subtle Edge Reopen Tabs when Sidebars are Closed */}
+        {!showLeftSidebar && (
+          <button
+            type="button"
+            data-ui-overlay="true"
+            onClick={onToggleLeftSidebar}
+            title="Buka panel file & daftar isi"
+            aria-label="Buka panel file"
+            className="absolute left-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-r-lg bg-white/92 dark:bg-[#131924]/92 border border-l-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
+          >
+            <PanelLeftOpen className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {!showRightPanel && (
+          <button
+            type="button"
+            data-ui-overlay="true"
+            onClick={onToggleRightPanel}
+            title="Buka panel anotasi"
+            aria-label="Buka panel anotasi"
+            className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-l-lg bg-white/92 dark:bg-[#131924]/92 border border-r-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
+          >
+            <PanelRightOpen className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {/* Draggable Mobile-Friendly Floating Zoom & Portrait Bar */}
         <div
+          ref={zoomBarElRef}
           data-ui-overlay="true"
-          className="md:hidden absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1 rounded-xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md z-20"
+          style={
+            zoomBarPos
+              ? { left: zoomBarPos.x, top: zoomBarPos.y }
+              : undefined
+          }
+          className={`md:hidden absolute z-20 flex items-center gap-0.5 pl-0.5 pr-1 py-1 rounded-xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md ${
+            zoomBarPos ? '' : 'bottom-14 left-1/2 -translate-x-1/2'
+          }`}
         >
+          <div
+            onPointerDown={(e) => startWidgetDrag('zoombar', e)}
+            onPointerMove={moveWidgetDrag}
+            onPointerUp={endWidgetDrag}
+            onPointerCancel={endWidgetDrag}
+            title="Geser bar zoom"
+            aria-label="Geser posisi bar zoom"
+            className="h-9 px-1 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none"
+          >
+            <GripVertical className="w-3.5 h-3.5" />
+          </div>
           <button
             type="button"
             onClick={() => zoomBy(1 / 1.35)}
             aria-label="Perkecil"
-            className="w-10 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={fitView}
-            title="Pas layar"
-            className={`min-w-[64px] h-9 px-2 rounded-lg text-xs font-semibold tabular-nums cursor-pointer ${
-              isNearFit
+            onClick={cycleFitModeMobile}
+            title={isNearFitWidth ? 'Ubah ke pas seluruh halaman' : 'Ubah ke pas lebar layar'}
+            className={`min-w-[58px] h-9 px-2 rounded-lg text-[11.5px] font-semibold tabular-nums whitespace-nowrap cursor-pointer ${
+              isNearFitWidth || isNearFitPage
                 ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
                 : 'text-slate-800 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800'
             }`}
           >
-            {isNearFit ? 'Pas' : `${Math.round(zoom * 100)}%`}
+            {isNearFitWidth
+              ? 'Lebar'
+              : isNearFitPage
+                ? 'Pas'
+                : `${Math.round(zoom * 100)}%`}
           </button>
           <button
             type="button"
             onClick={() => zoomBy(1.35)}
             aria-label="Perbesar"
-            className="w-10 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
           >
             <ZoomIn className="w-4 h-4" />
+          </button>
+          <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+          <button
+            type="button"
+            onClick={onRotate}
+            title={isAutoRotatedForPortrait ? 'Diputar otomatis untuk potrait · ketuk untuk putar 90°' : 'Putar 90°'}
+            aria-label="Putar halaman 90 derajat"
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+              isAutoRotatedForPortrait
+                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
+            }`}
+          >
+            <RotateCw className="w-4 h-4" />
           </button>
         </div>
 
@@ -1392,15 +1711,50 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           </button>
         </div>
 
-        {/* Collapsible Corner Minimap */}
+        {/* Draggable & Closeable Mini View (Minimap) */}
         {showMinimap && minimapSrc && (
           <div
+            ref={minimapElRef}
             data-ui-overlay="true"
-            className="hidden sm:block absolute bottom-3.5 right-3.5 p-1.5 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md z-20"
+            style={
+              minimapPos
+                ? { left: minimapPos.x, top: minimapPos.y }
+                : undefined
+            }
+            className={`absolute p-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-lg z-20 ${
+              minimapPos ? '' : 'top-3 right-3 sm:top-auto sm:bottom-3.5 sm:right-3.5'
+            }`}
           >
+            {/* Drag handle header */}
+            <div className="flex items-center justify-between gap-1 px-0.5 pb-1 mb-0.5">
+              <div
+                onPointerDown={(e) => startWidgetDrag('minimap', e)}
+                onPointerMove={moveWidgetDrag}
+                onPointerUp={endWidgetDrag}
+                onPointerCancel={endWidgetDrag}
+                title="Geser posisi mini view"
+                aria-label="Geser posisi mini view"
+                className="flex-1 flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 cursor-grab active:cursor-grabbing touch-none select-none py-0.5"
+              >
+                <GripHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Mini View</span>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCloseMinimap();
+                }}
+                title="Tutup mini view"
+                aria-label="Tutup mini view"
+                className="p-0.5 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
             <div
               onClick={handleMinimapClick}
-              title="Klik untuk lompat ke area ini"
+              title="Ketuk untuk lompat ke area ini"
               className="relative overflow-hidden rounded bg-slate-100 dark:bg-slate-900 cursor-pointer"
               style={{ width: miniW, height: miniH }}
             >
@@ -1409,8 +1763,12 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                 alt="Peta mini dokumen"
                 referrerPolicy="no-referrer"
                 draggable={false}
-                className="w-full h-full object-contain pointer-events-none"
-                style={{ transform: `rotate(${rotNorm}deg)` }}
+                className="absolute left-1/2 top-1/2 max-w-none pointer-events-none"
+                style={{
+                  width: sheetSize.width * miniScale,
+                  height: sheetSize.height * miniScale,
+                  transform: `translate(-50%, -50%) rotate(${rotNorm}deg)`,
+                }}
               />
               {/* Viewport lens indicator */}
               <div
