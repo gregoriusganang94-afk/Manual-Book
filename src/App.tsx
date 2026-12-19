@@ -5,6 +5,7 @@ import { FolderSidebar } from './components/FolderSidebar';
 import { CanvasToolbar } from './components/CanvasToolbar';
 import { DocumentViewport, DocumentViewportHandle } from './components/DocumentViewport';
 import { InspectorPanel } from './components/InspectorPanel';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   SAMPLE_ANNOTATIONS,
   SAMPLE_FILES,
@@ -74,8 +75,12 @@ export default function App() {
   const [rotation, setRotation] = useState(0);
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
-  const [showLeftSidebar, setShowLeftSidebar] = useState(true);
-  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [showLeftSidebar, setShowLeftSidebar] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [showRightPanel, setShowRightPanel] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_KEY_THEME) === 'dark';
@@ -645,7 +650,7 @@ export default function App() {
 
   return (
     <div
-      className="h-screen w-screen flex flex-col overflow-hidden bg-[#F4F5F7] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100"
+      className="h-dvh w-screen flex flex-col overflow-hidden bg-[#F4F5F7] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100"
       onDragEnter={(e) => {
         e.preventDefault();
         dragCounterRef.current += 1;
@@ -817,6 +822,8 @@ export default function App() {
           {toast}
         </div>
       )}
+      {/* Offline indicator banner */}
+      <OfflineIndicator />
     </div>
   );
 }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#1D4ED8"/>
+  <g transform="translate(256 256) scale(0.72) translate(-256 -256)">
+    <rect x="88" y="88" width="336" height="336" rx="28" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-opacity="0.32"/>
+    <line x1="128" y1="208" x2="384" y2="208" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+    <line x1="128" y1="304" x2="220" y2="304" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+    <line x1="292" y1="304" x2="384" y2="304" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+    <line x1="220" y1="304" x2="282" y2="262" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+    <line x1="256" y1="208" x2="256" y2="152" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+    <circle cx="152" cy="208" r="20" fill="#FFFFFF"/>
+    <circle cx="256" cy="208" r="20" fill="#FFFFFF"/>
+    <circle cx="360" cy="208" r="20" fill="#FFFFFF"/>
+    <circle cx="220" cy="304" r="18" fill="#FFFFFF"/>
+    <circle cx="292" cy="304" r="18" fill="#FFFFFF"/>
+    <circle cx="256" cy="148" r="26" fill="#FACC15" stroke="#1D4ED8" stroke-width="8"/>
+  </g>
+</svg>
