@@ -1,0 +1,6 @@
+{
+  "name": "SkemaMesin",
+  "description": "Pembuka interaktif folder PDF dan foto wiring diagram serta manual book mesin dengan fitur zoom halus dan anotasi langsung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
