@@ -17,6 +17,7 @@ import {
   Expand,
   Shrink,
   Download,
+  ScanSearch,
 } from 'lucide-react';
 import { AnnotationCategory, AnnotationTool, CATEGORY_META } from '../types/doc';
 
@@ -42,6 +43,7 @@ interface CanvasToolbarProps {
   onToggleMinimap: () => void;
   onToggleFocusMode: () => void;
   onExportPng: () => void;
+  onOpenAutoAnnotate: () => void;
 }
 
 const TOOLS: { id: AnnotationTool; label: string; shortcut: string; icon: typeof MousePointer2 }[] = [
@@ -77,6 +79,7 @@ export function CanvasToolbar({
   onToggleMinimap,
   onToggleFocusMode,
   onExportPng,
+  onOpenAutoAnnotate,
 }: CanvasToolbarProps) {
   return (
     <div className="h-12 shrink-0 bg-white dark:bg-[#131924] border-b border-slate-200 dark:border-slate-800 px-3 flex items-center justify-between gap-3 overflow-x-auto">
@@ -170,10 +173,21 @@ export function CanvasToolbar({
           {showAnnotations ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
           <span className="hidden lg:inline">{showAnnotations ? 'Anotasi Aktif' : 'Disembunyikan'}</span>
         </button>
+        <button
+          type="button"
+          onClick={onOpenAutoAnnotate}
+          title="Anotasi otomatis berdasarkan kata kunci"
+          aria-label="Anotasi otomatis berdasarkan kata kunci"
+          className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/80 dark:border-blue-800/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <ScanSearch className="w-3.5 h-3.5" />
+          <span>Otomatis</span>
+        </button>
       </div>
 
       {/* Right: Zoom, Rotate, Minimap, Export, Focus */}
       <div className="flex items-center gap-1 shrink-0">
+        <div className="hidden md:flex items-center gap-1 shrink-0">
         <button
           type="button"
           onClick={onZoomOut}
@@ -213,6 +227,7 @@ export function CanvasToolbar({
           <Maximize2 className="w-3.5 h-3.5" />
           <span className="hidden lg:inline">Pas</span>
         </button>
+        </div>
 
         <button
           type="button"

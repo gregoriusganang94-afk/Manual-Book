@@ -15,6 +15,8 @@ import {
   FolderOpen,
   FileWarning,
   Loader2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   Annotation,
@@ -104,6 +106,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const [zoom, setZoom] = useState(0.75);
     const [pan, setPan] = useState({ x: 0, y: 0 });
     const [isPanning, setIsPanning] = useState(false);
+    const [isInteracting, setIsInteracting] = useState(false);
     const [draft, setDraft] = useState<DraftState | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -114,12 +117,34 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const panStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number } | null>(
       null
     );
+    const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const pinchRef = useRef<{
+      startDist: number;
+      startZoom: number;
+      startMidX: number;
+      startMidY: number;
+      startPanX: number;
+      startPanY: number;
+    } | null>(null);
+    const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+    const pointerMovedRef = useRef(false);
     const lastFittedDocRef = useRef<string | null>(null);
+    const rotationRef = useRef(rotation);
+    const zoomRef = useRef(zoom);
+    const panRef = useRef(pan);
 
-    // Keep zoom ref synchronized with parent readout
     useEffect(() => {
+      rotationRef.current = rotation;
+    }, [rotation]);
+
+    useEffect(() => {
+      zoomRef.current = zoom;
       onZoomChange(zoom);
     }, [zoom, onZoomChange]);
+
+    useEffect(() => {
+      panRef.current = pan;
+    }, [pan]);
 
     useEffect(() => {
       setPageInput(String(activePage));
@@ -152,43 +177,90 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const swap = rNorm === 90 || rNorm === 270;
         const effW = swap ? sH : sW;
         const effH = swap ? sW : sH;
-        const padX = 56;
-        const padY = 64;
-        const availW = Math.max(200, el.clientWidth - padX);
-        const availH = Math.max(200, el.clientHeight - padY);
+        const isMobile = el.clientWidth < 640;
+        const padX = isMobile ? 20 : 56;
+        const padY = isMobile ? 116 : 72;
+        const availW = Math.max(160, el.clientWidth - padX);
+        const availH = Math.max(160, el.clientHeight - padY);
         const raw = Math.min(availW / effW, availH / effH);
         return Math.max(0.15, Math.min(2.0, raw));
       },
       []
     );
 
+    const clampPan = useCallback(
+      (nextPan: { x: number; y: number }, targetZoom: number, sW = sheetSize.width, sH = sheetSize.height, rot = rotation) => {
+        const el = containerRef.current;
+        if (!el) return { x: 0, y: 0 };
+        const rNorm = ((rot % 360) + 360) % 360;
+        const swap = rNorm === 90 || rNorm === 270;
+        const effW = (swap ? sH : sW) * targetZoom;
+        const effH = (swap ? sW : sH) * targetZoom;
+        const viewW = el.clientWidth;
+        const viewH = el.clientHeight;
+        // If sheet fits comfortably inside viewport, lock axis centered so it never drifts away
+        const maxPanX = effW <= viewW - 16 ? 0 : (effW - viewW) / 2 + 40;
+        const maxPanY = effH <= viewH - 16 ? 0 : (effH - viewH) / 2 + 48;
+        return {
+          x: Math.max(-maxPanX, Math.min(maxPanX, nextPan.x)),
+          y: Math.max(-maxPanY, Math.min(maxPanY, nextPan.y)),
+        };
+      },
+      [sheetSize.width, sheetSize.height, rotation]
+    );
+
+    const fitZoom = calcFitZoom(sheetSize.width, sheetSize.height, rotation);
+    const isNearFit = Math.abs(zoom - fitZoom) < 0.04;
+
     const fitView = useCallback(() => {
-      setZoom(calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+      setIsInteracting(false);
+      const nextZ = calcFitZoom(sheetSize.width, sheetSize.height, rotation);
+      setZoom(nextZ);
       setPan({ x: 0, y: 0 });
     }, [calcFitZoom, sheetSize.width, sheetSize.height, rotation]);
 
     const reset100 = useCallback(() => {
+      setIsInteracting(false);
       setZoom(1);
-      setPan({ x: 0, y: 0 });
-    }, []);
+      setPan((prev) => clampPan(prev, 1));
+    }, [clampPan]);
 
-    const zoomBy = useCallback((factor: number) => {
-      setZoom((prev) => Math.max(0.15, Math.min(5.0, prev * factor)));
-    }, []);
+    const zoomBy = useCallback(
+      (factor: number) => {
+        setIsInteracting(false);
+        const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+        const prevZoom = zoomRef.current;
+        const nextZoom = Math.max(minZ, Math.min(4.5, prevZoom * factor));
+        const ratio = nextZoom / prevZoom;
+        const nextPan = clampPan(
+          { x: panRef.current.x * ratio, y: panRef.current.y * ratio },
+          nextZoom
+        );
+        setZoom(nextZoom);
+        setPan(nextPan);
+      },
+      [calcFitZoom, clampPan, sheetSize.width, sheetSize.height, rotation]
+    );
 
     const focusPoint = useCallback(
       (point: NormalizedPoint, minZoom?: number) => {
-        const targetZoom = Math.max(zoom, minZoom ?? 1.25);
+        setIsInteracting(false);
+        const targetZoom = Math.max(zoomRef.current, minZoom ?? 1.25);
         const dx = (point.x - 0.5) * sheetSize.width;
         const dy = (point.y - 0.5) * sheetSize.height;
         const rad = (rotNorm * Math.PI) / 180;
         const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
         const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
         setZoom(targetZoom);
-        setPan({ x: -rx * targetZoom, y: -ry * targetZoom });
+        setPan(clampPan({ x: -rx * targetZoom, y: -ry * targetZoom }, targetZoom));
       },
-      [zoom, sheetSize.width, sheetSize.height, rotNorm]
+      [clampPan, sheetSize.width, sheetSize.height, rotNorm]
     );
+
+    // Re-clamp pan whenever container resizes or user rotates sheet
+    useEffect(() => {
+      setPan((prev) => clampPan(prev, zoomRef.current));
+    }, [containerSize.width, containerSize.height, rotation, clampPan]);
 
     useImperativeHandle(
       ref,
@@ -245,7 +317,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           const fitKey = `${activeDoc.id}-${activePage}`;
           if (lastFittedDocRef.current !== fitKey) {
             lastFittedDocRef.current = fitKey;
-            setZoom(calcFitZoom(displayW, displayH, rotation));
+            setZoom(calcFitZoom(displayW, displayH, rotationRef.current));
             setPan({ x: 0, y: 0 });
           }
         })
@@ -259,7 +331,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         cancelled = true;
         pdfRenderCancelRef.current?.();
       };
-    }, [activeDoc, activePage, calcFitZoom, rotation]);
+    }, [activeDoc, activePage, calcFitZoom]);
 
     // Reset loadError when switching doc
     useEffect(() => {
@@ -321,13 +393,14 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       [pan.x, pan.y, zoom, rotNorm, sheetSize.width, sheetSize.height]
     );
 
-    // Smooth wheel zoom toward cursor
+    // Smooth wheel zoom toward cursor (clamped so image never flies away)
     const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
       if (!activeDoc) return;
       e.preventDefault();
       const el = containerRef.current;
       if (!el) return;
 
+      setIsInteracting(true);
       const rect = el.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
@@ -336,29 +409,89 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       const my = e.clientY - cy;
 
       const factor = Math.exp(-e.deltaY * 0.0016);
-      setZoom((prevZoom) => {
-        const nextZoom = Math.max(0.15, Math.min(5.0, prevZoom * factor));
-        const ratio = nextZoom / prevZoom;
-        setPan((prevPan) => ({
-          x: mx - (mx - prevPan.x) * ratio,
-          y: my - (my - prevPan.y) * ratio,
-        }));
-        return nextZoom;
-      });
+      const prevZoom = zoomRef.current;
+      const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+      const nextZoom = Math.max(minZ, Math.min(4.5, prevZoom * factor));
+      const ratio = nextZoom / prevZoom;
+      const rawPan = {
+        x: mx - (mx - panRef.current.x) * ratio,
+        y: my - (my - panRef.current.y) * ratio,
+      };
+      setZoom(nextZoom);
+      setPan(clampPan(rawPan, nextZoom));
     };
 
-    // Pointer handlers for panning & drawing annotations
+    // Helper: double-tap / double-click zoom toggle centered on tap spot
+    const handleDoubleTapZoom = (clientX: number, clientY: number) => {
+      const el = containerRef.current;
+      if (!el) return;
+      setIsInteracting(false);
+      const currentFit = calcFitZoom(sheetSize.width, sheetSize.height, rotation);
+      const currentZoom = zoomRef.current;
+      if (currentZoom > currentFit * 1.35) {
+        setZoom(currentFit);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      const mx = clientX - (rect.left + rect.width / 2);
+      const my = clientY - (rect.top + rect.height / 2);
+      const targetZoom = Math.min(4.0, Math.max(currentFit * 2.2, 1.0));
+      const ratio = targetZoom / currentZoom;
+      const rawPan = {
+        x: mx - (mx - panRef.current.x) * ratio,
+        y: my - (my - panRef.current.y) * ratio,
+      };
+      setZoom(targetZoom);
+      setPan(clampPan(rawPan, targetZoom));
+    };
+
+    // Begin two-finger pinch state from currently active pointers
+    const startPinchFromPointers = () => {
+      const el = containerRef.current;
+      if (!el || activePointersRef.current.size < 2) return;
+      const pts = Array.from(activePointersRef.current.values());
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const midX = (pts[0].x + pts[1].x) / 2 - cx;
+      const midY = (pts[0].y + pts[1].y) / 2 - cy;
+      pinchRef.current = {
+        startDist: dist,
+        startZoom: zoomRef.current,
+        startMidX: midX,
+        startMidY: midY,
+        startPanX: panRef.current.x,
+        startPanY: panRef.current.y,
+      };
+      // Cancel any single-finger drag or accidental annotation draft
+      panStartRef.current = null;
+      setDraft(null);
+      setIsPanning(true);
+      setIsInteracting(true);
+    };
+
+    // Pointer handlers for single-finger pan, two-finger pinch zoom, and drawing annotations
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (!activeDoc) return;
-      // Ignore clicks on floating controls/popovers
       if ((e.target as HTMLElement).closest('[data-ui-overlay="true"]')) return;
+
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pointerMovedRef.current = false;
+
+      // Second finger landed -> switch seamlessly to pinch-to-zoom regardless of active tool
+      if (activePointersRef.current.size >= 2) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        startPinchFromPointers();
+        return;
+      }
 
       const isMiddle = e.button === 1;
       const wantPan = isMiddle || isSpacePressed || activeTool === 'select';
 
       if (wantPan) {
         if (e.button === 0 && activeTool === 'select' && !isSpacePressed) {
-          // Clicking empty canvas clears selection
           const isAnnotationHit = (e.target as HTMLElement).closest('[data-ann-id]');
           if (!isAnnotationHit) {
             onSelectAnnotation(null);
@@ -367,10 +500,11 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         panStartRef.current = {
           clientX: e.clientX,
           clientY: e.clientY,
-          panX: pan.x,
-          panY: pan.y,
+          panX: panRef.current.x,
+          panY: panRef.current.y,
         };
         setIsPanning(true);
+        setIsInteracting(true);
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
       }
@@ -395,6 +529,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           x: pt.x,
           y: pt.y,
         });
+        activePointersRef.current.delete(e.pointerId);
         return;
       }
 
@@ -411,13 +546,50 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (activePointersRef.current.has(e.pointerId)) {
+        activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Two-finger pinch zoom + simultaneous pan centered between fingers
+      if (activePointersRef.current.size >= 2 && pinchRef.current) {
+        const el = containerRef.current;
+        if (!el) return;
+        const pts = Array.from(activePointersRef.current.values());
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const midX = (pts[0].x + pts[1].x) / 2 - cx;
+        const midY = (pts[0].y + pts[1].y) / 2 - cy;
+        const p = pinchRef.current;
+        const minZ = Math.min(0.15, calcFitZoom(sheetSize.width, sheetSize.height, rotation));
+        const nextZoom = Math.max(minZ, Math.min(4.5, p.startZoom * (dist / p.startDist)));
+        const ratio = nextZoom / p.startZoom;
+        const rawPan = {
+          x: midX - (p.startMidX - p.startPanX) * ratio,
+          y: midY - (p.startMidY - p.startPanY) * ratio,
+        };
+        pointerMovedRef.current = true;
+        setZoom(nextZoom);
+        setPan(clampPan(rawPan, nextZoom));
+        return;
+      }
+
       if (isPanning && panStartRef.current) {
         const dx = e.clientX - panStartRef.current.clientX;
         const dy = e.clientY - panStartRef.current.clientY;
-        setPan({
-          x: panStartRef.current.panX + dx,
-          y: panStartRef.current.panY + dy,
-        });
+        if (Math.hypot(dx, dy) > 5) {
+          pointerMovedRef.current = true;
+        }
+        setPan(
+          clampPan(
+            {
+              x: panStartRef.current.panX + dx,
+              y: panStartRef.current.panY + dy,
+            },
+            zoomRef.current
+          )
+        );
         return;
       }
 
@@ -425,6 +597,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       const pt = clientToNormalized(e.clientX, e.clientY);
       if (!pt) return;
 
+      pointerMovedRef.current = true;
       if (draft.kind === 'pen') {
         const last = draft.points[draft.points.length - 1];
         const dist = Math.hypot(pt.x - last.x, pt.y - last.y);
@@ -436,12 +609,52 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       }
     };
 
-    const handlePointerUp = () => {
-      if (isPanning) {
+    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      activePointersRef.current.delete(e.pointerId);
+
+      // If lifting from a pinch and one finger remains, smoothly re-anchor pan so image doesn't jump
+      if (pinchRef.current) {
+        if (activePointersRef.current.size === 1) {
+          const remaining = Array.from(activePointersRef.current.values())[0];
+          pinchRef.current = null;
+          panStartRef.current = {
+            clientX: remaining.x,
+            clientY: remaining.y,
+            panX: panRef.current.x,
+            panY: panRef.current.y,
+          };
+          setIsPanning(true);
+          return;
+        }
+        pinchRef.current = null;
+      }
+
+      // Detect crisp double-tap on empty canvas in select mode for easy mobile zoom toggle
+      if (
+        e.type === 'pointerup' &&
+        activeTool === 'select' &&
+        !pointerMovedRef.current &&
+        activePointersRef.current.size === 0 &&
+        !(e.target as HTMLElement).closest('[data-ann-id]') &&
+        !(e.target as HTMLElement).closest('[data-ui-overlay="true"]')
+      ) {
+        const now = Date.now();
+        const last = lastTapRef.current;
+        if (last && now - last.time < 300 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
+          lastTapRef.current = null;
+          handleDoubleTapZoom(e.clientX, e.clientY);
+        } else {
+          lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+        }
+      }
+
+      if (isPanning && activePointersRef.current.size === 0) {
         setIsPanning(false);
+        setIsInteracting(false);
         panStartRef.current = null;
         return;
       }
+
       if (!draft || !activeDoc) return;
 
       const meta = CATEGORY_META[activeCategory];
@@ -596,11 +809,13 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative flex-1 overflow-hidden drafting-surface select-none ${cursorClass}`}
+        className={`relative flex-1 overflow-hidden drafting-surface select-none touch-none overscroll-none ${cursorClass}`}
       >
         {/* Transformed Sheet Stage */}
         <div
-          className="absolute left-1/2 top-1/2 will-change-transform"
+          className={`absolute left-1/2 top-1/2 will-change-transform ${
+            isInteracting ? '' : 'transition-transform duration-150 ease-out'
+          }`}
           style={{
             width: sheetSize.width,
             height: sheetSize.height,
@@ -1060,24 +1275,59 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           </div>
         )}
 
-        {/* Active tool subtle bottom-left helper text */}
+        {/* Active tool subtle helper text */}
         {activeTool !== 'select' && (
           <div
             data-ui-overlay="true"
-            className="absolute bottom-3.5 left-3.5 px-3 py-1.5 rounded-lg bg-slate-900/85 text-white text-xs font-medium pointer-events-none"
+            className="absolute top-3 left-1/2 -translate-x-1/2 md:translate-x-0 md:top-auto md:bottom-3.5 md:left-3.5 px-3 py-1.5 rounded-lg bg-slate-900/85 text-white text-xs font-medium pointer-events-none whitespace-nowrap max-w-[calc(100%-24px)] truncate z-10"
           >
-            {activeTool === 'pin' && 'Klik langsung di diagram untuk menaruh pin catatan'}
-            {activeTool === 'rect' && 'Seret kursor untuk membuat kotak sorotan area'}
-            {activeTool === 'arrow' && 'Seret dari titik catatan ke komponen tujuan'}
-            {activeTool === 'line' && 'Seret untuk menggambar garis bantu jalur'}
-            {activeTool === 'pen' && 'Seret bebas untuk mencoret atau melacak jalur kabel'}
+            {activeTool === 'pin' && 'Ketuk diagram untuk menaruh pin'}
+            {activeTool === 'rect' && 'Seret untuk membuat kotak sorotan'}
+            {activeTool === 'arrow' && 'Seret dari titik ke komponen tujuan'}
+            {activeTool === 'line' && 'Seret untuk menggambar garis bantu'}
+            {activeTool === 'pen' && 'Seret bebas untuk mencoret diagram'}
           </div>
         )}
+
+        {/* Simple Mobile-Friendly Floating Zoom Bar (right above bottom nav) */}
+        <div
+          data-ui-overlay="true"
+          className="md:hidden absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1 rounded-xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md z-20"
+        >
+          <button
+            type="button"
+            onClick={() => zoomBy(1 / 1.35)}
+            aria-label="Perkecil"
+            className="w-10 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={fitView}
+            title="Pas layar"
+            className={`min-w-[64px] h-9 px-2 rounded-lg text-xs font-semibold tabular-nums cursor-pointer ${
+              isNearFit
+                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                : 'text-slate-800 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800'
+            }`}
+          >
+            {isNearFit ? 'Pas' : `${Math.round(zoom * 100)}%`}
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomBy(1.35)}
+            aria-label="Perbesar"
+            className="w-10 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Bottom-center Navigation Capsule (File Prev/Next + PDF Pages) */}
         <div
           data-ui-overlay="true"
-          className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-sm text-xs text-slate-700 dark:text-slate-200 z-20"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-sm text-xs text-slate-700 dark:text-slate-200 z-20"
         >
           <button
             type="button"

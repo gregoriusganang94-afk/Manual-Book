@@ -153,3 +153,295 @@ export function isRenderCancelledError(err: unknown): boolean {
   const name = (err as { name?: string }).name;
   return name === 'RenderingCancelledException';
 }
+
+export interface KeywordMatch {
+  page: number;
+  keyword: string;
+  matchedText: string;
+  snippet: string;
+  x: number; // normalized 0..1
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface PositionedGlyphRun {
+  text: string;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  startChar: number;
+  endChar: number;
+}
+
+interface MergedLine {
+  text: string;
+  runs: PositionedGlyphRun[];
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildLinesFromTextItems(
+  items: unknown[],
+  viewportTransform: number[]
+): MergedLine[] {
+  interface RawBox {
+    str: string;
+    xMin: number;
+    xMax: number;
+    yMin: number;
+    yMax: number;
+    yMid: number;
+    height: number;
+  }
+
+  const boxes: RawBox[] = [];
+
+  for (const raw of items) {
+    const item = raw as {
+      str?: string;
+      transform?: number[];
+      width?: number;
+      height?: number;
+    };
+    if (!item.str || !item.str.trim() || !Array.isArray(item.transform)) continue;
+
+    // Transform baseline origin from PDF space -> viewport space (top-left origin)
+    const tx = pdfjsLib.Util.transform(viewportTransform, item.transform);
+    const x0 = tx[4];
+    const yBaseline = tx[5];
+    const fontHeight = Math.max(
+      Math.abs(item.height ?? 0),
+      Math.hypot(tx[2], tx[3]),
+      Math.hypot(tx[0], tx[1]) * 0.65,
+      6
+    );
+    const itemWidth = Math.max(
+      Math.abs(item.width ?? 0),
+      item.str.length * fontHeight * 0.45
+    );
+
+    // Handle vertical/rotated text gently by bounding around origin
+    const angle = Math.atan2(tx[1], tx[0]);
+    let xMin: number;
+    let xMax: number;
+    let yMin: number;
+    let yMax: number;
+
+    if (Math.abs(Math.sin(angle)) > 0.7) {
+      // Roughly vertical text (e.g. rotated wiring label)
+      const dirY = Math.sin(angle) >= 0 ? 1 : -1;
+      const yEnd = yBaseline + dirY * itemWidth;
+      xMin = x0 - fontHeight * 0.85;
+      xMax = x0 + fontHeight * 0.25;
+      yMin = Math.min(yBaseline, yEnd);
+      yMax = Math.max(yBaseline, yEnd);
+    } else {
+      xMin = x0;
+      xMax = x0 + itemWidth;
+      yMin = yBaseline - fontHeight * 0.9;
+      yMax = yBaseline + fontHeight * 0.22;
+    }
+
+    boxes.push({
+      str: item.str,
+      xMin,
+      xMax,
+      yMin,
+      yMax,
+      yMid: (yMin + yMax) / 2,
+      height: Math.max(4, yMax - yMin),
+    });
+  }
+
+  // Sort top-to-bottom, left-to-right
+  boxes.sort((a, b) => {
+    const tol = Math.min(a.height, b.height) * 0.45;
+    if (Math.abs(a.yMid - b.yMid) > tol) return a.yMid - b.yMid;
+    return a.xMin - b.xMin;
+  });
+
+  // Group boxes on the same visual line with tight horizontal spacing
+  const lineGroups: RawBox[][] = [];
+  for (const box of boxes) {
+    let placed = false;
+    for (let i = lineGroups.length - 1; i >= Math.max(0, lineGroups.length - 6); i--) {
+      const grp = lineGroups[i];
+      const last = grp[grp.length - 1];
+      const yTol = Math.max(last.height, box.height) * 0.55;
+      const xGap = box.xMin - last.xMax;
+      if (Math.abs(box.yMid - last.yMid) <= yTol && xGap > -last.height && xGap < last.height * 2.4) {
+        grp.push(box);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      lineGroups.push([box]);
+    }
+  }
+
+  return lineGroups.map((grp) => {
+    let text = '';
+    const runs: PositionedGlyphRun[] = [];
+    let prev: RawBox | null = null;
+
+    for (const box of grp) {
+      if (prev) {
+        const gap = box.xMin - prev.xMax;
+        if (gap > Math.max(prev.height, box.height) * 0.22) {
+          text += ' ';
+        }
+      }
+      const startChar = text.length;
+      text += box.str;
+      const endChar = text.length;
+      runs.push({
+        text: box.str,
+        xMin: box.xMin,
+        xMax: box.xMax,
+        yMin: box.yMin,
+        yMax: box.yMax,
+        startChar,
+        endChar,
+      });
+      prev = box;
+    }
+
+    return { text, runs };
+  });
+}
+
+export async function findKeywordMatchesInPdf(options: {
+  docId: string;
+  url: string;
+  keywords: string[];
+  pageNumbers: number[];
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  maxMatches?: number;
+  onProgress?: (current: number, total: number, found: number) => void;
+  shouldCancel?: () => boolean;
+}): Promise<KeywordMatch[]> {
+  const {
+    docId,
+    url,
+    keywords,
+    pageNumbers,
+    caseSensitive = false,
+    wholeWord = false,
+    maxMatches = 80,
+    onProgress,
+    shouldCancel,
+  } = options;
+
+  const cleanKeywords = Array.from(
+    new Set(keywords.map((k) => k.trim()).filter((k) => k.length > 0))
+  );
+  if (cleanKeywords.length === 0 || pageNumbers.length === 0) return [];
+
+  const pdf = await getPdfDocument(docId, url);
+  const results: KeywordMatch[] = [];
+  const flags = caseSensitive ? 'g' : 'gi';
+  const matchers = cleanKeywords.map((kw) => {
+    const escaped = escapeRegExp(kw);
+    const pattern = wholeWord
+      ? `(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`
+      : escaped;
+    return { kw, re: new RegExp(pattern, flags) };
+  });
+
+  const total = pageNumbers.length;
+
+  for (let idx = 0; idx < total; idx++) {
+    if (shouldCancel?.()) break;
+    if (results.length >= maxMatches) break;
+
+    const pNum = Math.max(1, Math.min(pdf.numPages, pageNumbers[idx]));
+    const page = await pdf.getPage(pNum);
+    const viewport = page.getViewport({ scale: 1 });
+    const vpW = Math.max(1, viewport.width);
+    const vpH = Math.max(1, viewport.height);
+
+    const textContent = await page.getTextContent();
+    const lines = buildLinesFromTextItems(textContent.items, viewport.transform);
+
+    for (const line of lines) {
+      if (results.length >= maxMatches) break;
+
+      for (const { kw, re } of matchers) {
+        re.lastIndex = 0;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(line.text)) !== null) {
+          if (results.length >= maxMatches) break;
+          const mStart = m.index;
+          const mEnd = mStart + m[0].length;
+
+          // Compute exact sub-box spanning only the matched characters
+          let xMin = Infinity;
+          let xMax = -Infinity;
+          let yMin = Infinity;
+          let yMax = -Infinity;
+
+          for (const run of line.runs) {
+            if (run.endChar <= mStart || run.startChar >= mEnd) continue;
+            const runLen = Math.max(1, run.endChar - run.startChar);
+            const localStart = Math.max(0, mStart - run.startChar);
+            const localEnd = Math.min(runLen, mEnd - run.startChar);
+            const runW = run.xMax - run.xMin;
+            const sx = run.xMin + (localStart / runLen) * runW;
+            const ex = run.xMin + (localEnd / runLen) * runW;
+
+            xMin = Math.min(xMin, sx);
+            xMax = Math.max(xMax, ex);
+            yMin = Math.min(yMin, run.yMin);
+            yMax = Math.max(yMax, run.yMax);
+          }
+
+          if (!Number.isFinite(xMin) || !Number.isFinite(yMin)) continue;
+
+          // Add subtle padding around the word so box/pin breathes nicely on wiring sheets
+          const padX = Math.max(3, (xMax - xMin) * 0.14);
+          const padY = Math.max(3, (yMax - yMin) * 0.25);
+          const nx = Math.max(0, Math.min(0.98, (xMin - padX) / vpW));
+          const ny = Math.max(0, Math.min(0.98, (yMin - padY) / vpH));
+          const nw = Math.max(0.018, Math.min(1 - nx, (xMax - xMin + padX * 2) / vpW));
+          const nh = Math.max(0.014, Math.min(1 - ny, (yMax - yMin + padY * 2) / vpH));
+
+          // Avoid duplicate overlapping hits for same keyword
+          const dup = results.some(
+            (r) =>
+              r.page === pNum &&
+              r.keyword.toLowerCase() === kw.toLowerCase() &&
+              Math.abs(r.x - nx) < 0.015 &&
+              Math.abs(r.y - ny) < 0.015
+          );
+          if (dup) continue;
+
+          const ctxStart = Math.max(0, mStart - 28);
+          const ctxEnd = Math.min(line.text.length, mEnd + 42);
+          const rawSnippet = line.text.slice(ctxStart, ctxEnd).trim();
+          const snippet = `${ctxStart > 0 ? '…' : ''}${rawSnippet}${ctxEnd < line.text.length ? '…' : ''}`;
+
+          results.push({
+            page: pNum,
+            keyword: kw,
+            matchedText: m[0],
+            snippet,
+            x: nx,
+            y: ny,
+            w: nw,
+            h: nh,
+          });
+        }
+      }
+    }
+
+    onProgress?.(idx + 1, total, results.length);
+  }
+
+  return results;
+}

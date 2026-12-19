@@ -6,6 +6,7 @@ import { CanvasToolbar } from './components/CanvasToolbar';
 import { DocumentViewport, DocumentViewportHandle } from './components/DocumentViewport';
 import { InspectorPanel } from './components/InspectorPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { AutoAnnotateModal } from './components/AutoAnnotateModal';
 import {
   SAMPLE_ANNOTATIONS,
   SAMPLE_FILES,
@@ -90,6 +91,7 @@ export default function App() {
   });
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [showAutoAnnotate, setShowAutoAnnotate] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const viewportRef = useRef<DocumentViewportHandle>(null);
@@ -423,6 +425,41 @@ export default function App() {
     [commitAnnotations]
   );
 
+  const handleApplyAutoAnnotations = useCallback(
+    (
+      items: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>[],
+      firstMatch?: { page: number; x: number; y: number }
+    ) => {
+      if (items.length === 0) return;
+      const baseTs = Date.now();
+      const created: Annotation[] = items.map((item, idx) => ({
+        ...item,
+        id: `auto-${baseTs}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: baseTs + idx,
+        updatedAt: baseTs + idx,
+      }));
+      commitAnnotations((prev) => [...prev, ...created]);
+      setShowAnnotations(true);
+      setSelectedAnnotationId(created[0].id);
+      setActiveTool('select');
+      if (firstMatch) {
+        const switchingPage = firstMatch.page !== activePage;
+        if (switchingPage) {
+          setActivePage(firstMatch.page);
+          window.setTimeout(() => {
+            viewportRef.current?.focusPoint({ x: firstMatch.x, y: firstMatch.y }, 1.1);
+          }, 320);
+        } else {
+          requestAnimationFrame(() => {
+            viewportRef.current?.focusPoint({ x: firstMatch.x, y: firstMatch.y }, 1.1);
+          });
+        }
+      }
+      showToast(`${created.length} anotasi otomatis ditambahkan`);
+    },
+    [activePage, commitAnnotations, showToast]
+  );
+
   const handleUpdateAnnotation = useCallback(
     (id: string, patch: Partial<Annotation>) => {
       setAnnotations((prev) =>
@@ -740,6 +777,7 @@ export default function App() {
             onToggleMinimap={() => setShowMinimap((v) => !v)}
             onToggleFocusMode={handleToggleFocusMode}
             onExportPng={handleExportPng}
+            onOpenAutoAnnotate={() => setShowAutoAnnotate(true)}
           />
 
           <DocumentViewport
@@ -793,6 +831,7 @@ export default function App() {
             onExportJson={handleExportJson}
             onImportJson={handleImportJson}
             onExportPng={handleExportPng}
+            onOpenAutoAnnotate={() => setShowAutoAnnotate(true)}
           />
         )}
       </div>
@@ -817,11 +856,21 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium shadow-lg pointer-events-none"
+          className="fixed bottom-28 md:bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium shadow-lg pointer-events-none whitespace-nowrap"
         >
           {toast}
         </div>
       )}
+      {/* Auto-annotate by keyword modal */}
+      <AutoAnnotateModal
+        isOpen={showAutoAnnotate}
+        activeDoc={activeDoc}
+        activePage={activePage}
+        existingAnnotations={docAnnotations}
+        onClose={() => setShowAutoAnnotate(false)}
+        onApplyAnnotations={handleApplyAutoAnnotations}
+      />
+
       {/* Offline indicator banner */}
       <OfflineIndicator />
     </div>
