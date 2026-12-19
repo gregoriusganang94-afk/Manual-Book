@@ -1,6 +1,21 @@
 import { FolderOpen, FilePlus2, PanelLeft, PanelRight, Sun, Moon } from 'lucide-react';
 import { DocFile } from '../types/doc';
 import { PWAInstallButton } from './PWAInstallButton';
+import { UpdateStatusButton } from './UpdateStatusButton';
+import { AppVersionInfo, UpdateStatus } from '../hooks/useAppUpdate';
+
+interface AppUpdateProps {
+  currentVersion: string;
+  currentBuildId: string;
+  currentBuiltAt: string;
+  remoteInfo: AppVersionInfo | null;
+  status: UpdateStatus;
+  statusNote: string;
+  lastCheckedAt: number | null;
+  onCheckUpdate: () => void;
+  onApplyUpdate: () => void;
+  onForceResetCache: () => void;
+}
 
 interface TopBarProps {
   folderName: string;
@@ -9,6 +24,7 @@ interface TopBarProps {
   showLeftSidebar: boolean;
   showRightPanel: boolean;
   isDark: boolean;
+  appUpdate: AppUpdateProps;
   onToggleLeftSidebar: () => void;
   onToggleRightPanel: () => void;
   onToggleDark: () => void;
@@ -23,6 +39,7 @@ export function TopBar({
   showLeftSidebar,
   showRightPanel,
   isDark,
+  appUpdate,
   onToggleLeftSidebar,
   onToggleRightPanel,
   onToggleDark,
@@ -78,8 +95,21 @@ export function TopBar({
       </div>
 
       {/* Zone 3: Actions */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
         <PWAInstallButton />
+
+        <UpdateStatusButton
+          currentVersion={appUpdate.currentVersion}
+          currentBuildId={appUpdate.currentBuildId}
+          currentBuiltAt={appUpdate.currentBuiltAt}
+          remoteInfo={appUpdate.remoteInfo}
+          status={appUpdate.status}
+          statusNote={appUpdate.statusNote}
+          lastCheckedAt={appUpdate.lastCheckedAt}
+          onCheckUpdate={appUpdate.onCheckUpdate}
+          onApplyUpdate={appUpdate.onApplyUpdate}
+          onForceResetCache={appUpdate.onForceResetCache}
+        />
 
         <button
           type="button"

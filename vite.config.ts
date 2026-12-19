@@ -6,10 +6,45 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8');
+  const pkg = JSON.parse(pkgRaw) as { version?: string };
+  const appVersion = pkg.version || '1.0.0';
+  const builtAtDate = new Date();
+  const builtAt = builtAtDate.toISOString();
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const buildId = `${builtAtDate.getUTCFullYear()}${pad2(builtAtDate.getUTCMonth() + 1)}${pad2(builtAtDate.getUTCDate())}-${pad2(builtAtDate.getUTCHours())}${pad2(builtAtDate.getUTCMinutes())}`;
+  const versionPayload = JSON.stringify(
+    { version: appVersion, buildId, builtAt },
+    null,
+    2
+  );
+
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+      __APP_BUILD_TIME__: JSON.stringify(builtAt),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'skemamesin-version-json',
+        configureServer(server) {
+          server.middlewares.use('/version.json', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.end(versionPayload);
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.resolve(distDir, 'version.json'), versionPayload, 'utf-8');
+          }
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
@@ -54,9 +89,16 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,mjs,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/version\.json(\?.*)?$/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /\.pdf$/i,
               handler: 'CacheFirst',
