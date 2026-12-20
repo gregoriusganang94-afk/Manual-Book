@@ -1,0 +1,354 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Root ownership marker document for an authenticated SkemaMesin user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last account update."
+        }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "Isolated personally identifiable information (PII) strictly readable and writable by the owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile photo URL from Google account.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile sync."
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "SessionState": {
+      "title": "SessionState",
+      "description": "Last opened document, page number, and sheet rotation synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeDocId": {
+          "type": "string",
+          "description": "Last opened document identifier (nullable when empty).",
+          "maxLength": 260
+        },
+        "activeDocName": {
+          "type": "string",
+          "description": "Display filename of the last opened document.",
+          "maxLength": 260
+        },
+        "activePage": {
+          "type": "integer",
+          "description": "1-indexed last viewed page number (1..50000)."
+        },
+        "rotation": {
+          "type": "integer",
+          "description": "Rotation angle in degrees.",
+          "enum": [0, 90, 180, 270]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last session save."
+        }
+      },
+      "required": ["ownerId", "activeDocId", "activeDocName", "activePage", "rotation", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Catalog metadata for an opened PDF manual or wiring diagram image.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docKey": {
+          "type": "string",
+          "description": "Firestore-safe deterministic document key.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docId": {
+          "type": "string",
+          "description": "Client document identifier linking IndexedDB and annotations.",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "name": {
+          "type": "string",
+          "description": "Original filename of the PDF or image.",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "kind": {
+          "type": "string",
+          "description": "Document file type.",
+          "enum": ["pdf", "image"]
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the file.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sizeBytes": {
+          "type": "number",
+          "description": "File size in bytes."
+        },
+        "pageCount": {
+          "type": "integer",
+          "description": "Total number of pages in the document."
+        },
+        "hasCloudBlob": {
+          "type": "boolean",
+          "description": "True when the binary file was also uploaded to Firebase Storage."
+        },
+        "storagePath": {
+          "type": "string",
+          "description": "Optional Firebase Storage path for the uploaded binary.",
+          "maxLength": 400
+        },
+        "lastOpenedAt": {
+          "type": "number",
+          "description": "Epoch milliseconds when the document was last opened."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last metadata update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "docKey",
+        "docId",
+        "name",
+        "kind",
+        "mimeType",
+        "sizeBytes",
+        "pageCount",
+        "hasCloudBlob",
+        "lastOpenedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AnnotationRecord": {
+      "title": "AnnotationRecord",
+      "description": "Technical annotation (pin, rect, arrow, line, pen) anchored to a document page.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "annKey": {
+          "type": "string",
+          "description": "Firestore-safe annotation identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docId": {
+          "type": "string",
+          "description": "Parent document identifier.",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "page": {
+          "type": "integer",
+          "description": "1-indexed page number."
+        },
+        "shape": {
+          "type": "string",
+          "description": "Annotation drawing shape.",
+          "enum": ["pin", "rect", "arrow", "line", "pen"]
+        },
+        "category": {
+          "type": "string",
+          "description": "Technical annotation category.",
+          "enum": ["info", "warning", "danger", "ok"]
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color string (#RRGGBB).",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short annotation label.",
+          "maxLength": 200
+        },
+        "code": {
+          "type": "string",
+          "description": "Optional component or fault code.",
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "description": "Detailed technical note.",
+          "maxLength": 2000
+        },
+        "x": {
+          "type": "number",
+          "description": "Normalized horizontal anchor coordinate (0..1)."
+        },
+        "y": {
+          "type": "number",
+          "description": "Normalized vertical anchor coordinate (0..1)."
+        },
+        "w": {
+          "type": "number",
+          "description": "Normalized rectangle width (0..1)."
+        },
+        "h": {
+          "type": "number",
+          "description": "Normalized rectangle height (0..1)."
+        },
+        "x2": {
+          "type": "number",
+          "description": "Normalized end X coordinate for arrow/line (0..1)."
+        },
+        "y2": {
+          "type": "number",
+          "description": "Normalized end Y coordinate for arrow/line (0..1)."
+        },
+        "points": {
+          "type": "array",
+          "description": "Bounded freehand pen stroke points (max 500 points)."
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Client creation epoch milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "number",
+          "description": "Client last-update epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "annKey",
+        "docId",
+        "page",
+        "shape",
+        "category",
+        "color",
+        "title",
+        "note",
+        "createdAtMs",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Root account marker owned exclusively by userId."
+    },
+    "/users/{userId}/private/info": {
+      "schema": {
+        "$ref": "#/entities/PrivateUserInfo"
+      },
+      "description": "Owner-only PII record containing verified email, display name, and avatar URL."
+    },
+    "/users/{userId}/state/session": {
+      "schema": {
+        "$ref": "#/entities/SessionState"
+      },
+      "description": "Owner-only reading state storing last opened file, page number, and rotation."
+    },
+    "/users/{userId}/documents/{docKey}": {
+      "schema": {
+        "$ref": "#/entities/DocumentRecord"
+      },
+      "description": "Owner-only catalog of opened PDF manuals and wiring diagram images."
+    },
+    "/users/{userId}/annotations/{annKey}": {
+      "schema": {
+        "$ref": "#/entities/AnnotationRecord"
+      },
+      "description": "Owner-only technical annotations synced across devices."
+    }
+  }
+}

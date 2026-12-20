@@ -1,0 +1,338 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Security Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNullableString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalUnitCoord(data, key) {
+      return !(key in data) || (isNum(data[key]) && data[key] >= 0 && data[key] <= 1);
+    }
+
+    function isValidPenPoints(data) {
+      return !('points' in data) || (
+        data.points is list
+        && data.points.size() <= 500
+        && (
+          data.points.size() == 0
+          || (
+            data.points[0] is map
+            && data.points[0].keys().hasAll(['x', 'y'])
+            && data.points[0].keys().hasOnly(['x', 'y'])
+            && isNum(data.points[0].x) && data.points[0].x >= 0 && data.points[0].x <= 1
+            && isNum(data.points[0].y) && data.points[0].y >= 0 && data.points[0].y <= 1
+          )
+        )
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateUserInfo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 120
+        && isOptionalString(data, 'photoURL', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'activeDocId', 'activeDocName', 'activePage', 'rotation', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeDocId', 'activeDocName', 'activePage', 'rotation', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isOptionalNullableString(data, 'activeDocId', 260)
+        && isOptionalNullableString(data, 'activeDocName', 260)
+        && data.activePage is int && data.activePage >= 1 && data.activePage <= 50000
+        && data.rotation is int && data.rotation in [0, 90, 180, 270]
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentRecord(data, userId, docKey) {
+      return data.keys().hasAll([
+          'ownerId', 'docKey', 'docId', 'name', 'kind', 'mimeType',
+          'sizeBytes', 'pageCount', 'hasCloudBlob', 'lastOpenedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'docKey', 'docId', 'name', 'kind', 'mimeType',
+          'sizeBytes', 'pageCount', 'hasCloudBlob', 'storagePath', 'lastOpenedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.docKey is string
+        && data.docKey == docKey
+        && isValidId(data.docKey)
+        && data.docId is string && data.docId.size() >= 1 && data.docId.size() <= 260
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 260
+        && data.kind is string && data.kind in ['pdf', 'image']
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && isNum(data.sizeBytes) && data.sizeBytes >= 0 && data.sizeBytes <= 500000000
+        && data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 50000
+        && data.hasCloudBlob is bool
+        && isOptionalString(data, 'storagePath', 400)
+        && isNum(data.lastOpenedAt) && data.lastOpenedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnotationRecord(data, userId, annKey) {
+      return data.keys().hasAll([
+          'ownerId', 'annKey', 'docId', 'page', 'shape', 'category',
+          'color', 'title', 'note', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'annKey', 'docId', 'page', 'shape', 'category',
+          'color', 'title', 'code', 'note', 'x', 'y', 'w', 'h', 'x2', 'y2',
+          'points', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.annKey is string
+        && data.annKey == annKey
+        && isValidId(data.annKey)
+        && data.docId is string && data.docId.size() >= 1 && data.docId.size() <= 260
+        && data.page is int && data.page >= 1 && data.page <= 50000
+        && data.shape is string && data.shape in ['pin', 'rect', 'arrow', 'line', 'pen']
+        && data.category is string && data.category in ['info', 'warning', 'danger', 'ok']
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.title is string && data.title.size() <= 200
+        && isOptionalString(data, 'code', 64)
+        && data.note is string && data.note.size() <= 2000
+        && isOptionalUnitCoord(data, 'x')
+        && isOptionalUnitCoord(data, 'y')
+        && isOptionalUnitCoord(data, 'w')
+        && isOptionalUnitCoord(data, 'h')
+        && isOptionalUnitCoord(data, 'x2')
+        && isOptionalUnitCoord(data, 'y2')
+        && isValidPenPoints(data)
+        && isNum(data.createdAtMs) && data.createdAtMs >= 0
+        && isNum(data.updatedAtMs) && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Collection Rules ----------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+
+      allow delete: if false;
+
+      // Isolated PII profile document
+      match /private/info {
+        allow get: if isOwner(userId) && isValidId(userId) && hasParentUser(userId);
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidPrivateUserInfo(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidPrivateUserInfo(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt'])
+          && hasParentUser(userId);
+
+        allow delete: if false;
+      }
+
+      // Synced reading session state
+      match /state/session {
+        allow get: if isOwner(userId) && isValidId(userId) && hasParentUser(userId);
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidSessionState(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidSessionState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeDocId', 'activeDocName', 'activePage', 'rotation', 'updatedAt'
+          ])
+          && hasParentUser(userId);
+
+        allow delete: if false;
+      }
+
+      // Synced catalog metadata for opened PDFs & images
+      match /documents/{docKey} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docKey)
+          && hasParentUser(userId);
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docKey)
+          && isValidDocumentRecord(incoming(), userId, docKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docKey)
+          && isValidDocumentRecord(incoming(), userId, docKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().docKey == existing().docKey
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && (
+            // Action: Update metadata / cloud upload state
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'pageCount', 'hasCloudBlob', 'storagePath', 'lastOpenedAt', 'updatedAt'
+            ])
+            // Action: Touch last opened time
+            || incoming().diff(existing()).affectedKeys().hasOnly(['lastOpenedAt', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docKey)
+          && hasParentUser(userId);
+      }
+
+      // Synced technical annotations
+      match /annotations/{annKey} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(annKey)
+          && hasParentUser(userId);
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(annKey)
+          && isValidAnnotationRecord(incoming(), userId, annKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(annKey)
+          && isValidAnnotationRecord(incoming(), userId, annKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().annKey == existing().annKey
+          && incoming().docId == existing().docId
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && (
+            // Action: Edit annotation text, category, or color
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'code', 'note', 'category', 'color', 'updatedAtMs', 'updatedAt'
+            ])
+            // Action: Reposition or resize geometry
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'page', 'x', 'y', 'w', 'h', 'x2', 'y2', 'points', 'updatedAtMs', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(annKey)
+          && hasParentUser(userId);
+      }
+    }
+  }
+}

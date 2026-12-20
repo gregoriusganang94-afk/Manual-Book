@@ -8,6 +8,8 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AutoAnnotateModal } from './components/AutoAnnotateModal';
 import { useAppUpdate } from './hooks/useAppUpdate';
+import { useCloudAuth } from './hooks/useCloudAuth';
+import type { CloudSyncStatus } from './components/CloudSyncButton';
 import {
   Annotation,
   AnnotationCategory,
@@ -25,6 +27,24 @@ import {
   saveStoredFile,
   updateStoredFileMeta,
 } from './utils/fileStorage';
+import {
+  CloudDocumentMeta,
+  createAnnotationInCloud,
+  deleteAnnotationFromCloud,
+  deleteDocumentFromCloud,
+  downloadFileBlobFromCloud,
+  ensureUserBootstrap,
+  loadCloudAnnotations,
+  loadCloudDocuments,
+  loadSessionFromCloud,
+  subscribeCloudAnnotations,
+  subscribeCloudDocuments,
+  syncDocumentMetaToCloud,
+  syncSessionToCloud,
+  updateAnnotationInCloud,
+  uploadFileBlobToCloud,
+} from './services/cloudSync';
+import { isQuotaExceededError } from './lib/firebase';
 
 const STORAGE_KEY_ANNOTATIONS = 'skemamesin_annotations_v2';
 const STORAGE_KEY_THEME = 'skemamesin_theme_v1';
@@ -99,6 +119,46 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
 
   const appUpdate = useAppUpdate();
+  const cloudAuth = useCloudAuth();
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [cloudLastSyncedAt, setCloudLastSyncedAt] = useState<number | null>(null);
+  const [cloudSyncNote, setCloudSyncNote] = useState<string | null>(null);
+  const [cloudDocs, setCloudDocs] = useState<CloudDocumentMeta[]>([]);
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const cloudReadyRef = useRef(false);
+  const storageUnavailableRef = useRef(false);
+  const sessionSyncTimerRef = useRef<number | null>(null);
+  const annUpdateTimersRef = useRef<Map<string, number>>(new Map());
+  const annotationsRef = useRef<Annotation[]>(annotations);
+  const filesRef = useRef<DocFile[]>(files);
+  const cloudDocsRef = useRef<CloudDocumentMeta[]>(cloudDocs);
+  const activeDocIdRef = useRef<string | null>(activeDocId);
+  const cloudUserRef = useRef(cloudAuth.user);
+
+  useEffect(() => {
+    annotationsRef.current = annotations;
+  }, [annotations]);
+
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+
+  useEffect(() => {
+    cloudDocsRef.current = cloudDocs;
+  }, [cloudDocs]);
+
+  useEffect(() => {
+    activeDocIdRef.current = activeDocId;
+  }, [activeDocId]);
+
+  useEffect(() => {
+    cloudUserRef.current = cloudAuth.user;
+  }, [cloudAuth.user]);
+
+  useEffect(() => {
+    storageUnavailableRef.current = storageUnavailable;
+  }, [storageUnavailable]);
 
   useEffect(() => {
     if (appUpdate.status === 'update-available') {
@@ -210,6 +270,23 @@ export default function App() {
           }).catch(() => {
             // ignore background meta sync error
           });
+          const activeUser = cloudUserRef.current;
+          if (activeUser && cloudReadyRef.current) {
+            const existingCloudDoc = cloudDocsRef.current.find((c) => c.docId === doc.id);
+            void syncDocumentMetaToCloud(activeUser.uid, {
+              docId: doc.id,
+              name: doc.name,
+              kind: doc.kind,
+              mimeType: doc.mimeType,
+              sizeBytes: doc.sizeBytes,
+              pageCount: meta.pageCount,
+              hasCloudBlob: Boolean(existingCloudDoc?.hasCloudBlob),
+              storagePath: existingCloudDoc?.storagePath,
+              lastOpenedAt: Date.now(),
+            }).catch(() => {
+              // handled by manual sync / status
+            });
+          }
         })
         .catch(() => {
           // handled gracefully in viewport when opened
@@ -297,7 +374,7 @@ export default function App() {
     };
   }, [hydratePdfMetadata]);
 
-  // Persist last opened file, page, and rotation whenever they change (after initial restore finishes)
+  // Persist last opened file, page, and rotation locally + debounced to cloud when signed in
   useEffect(() => {
     if (isRestoringFile) return;
     saveLastSessionSync({
@@ -306,7 +383,232 @@ export default function App() {
       rotation,
       updatedAt: Date.now(),
     });
-  }, [activeDocId, activePage, rotation, isRestoringFile]);
+
+    const uid = cloudAuth.user?.uid;
+    if (!uid || !cloudReadyRef.current) return;
+
+    if (sessionSyncTimerRef.current) {
+      window.clearTimeout(sessionSyncTimerRef.current);
+    }
+    sessionSyncTimerRef.current = window.setTimeout(() => {
+      const activeName =
+        filesRef.current.find((f) => f.id === activeDocId)?.name ?? null;
+      void syncSessionToCloud(uid, {
+        activeDocId,
+        activeDocName: activeName,
+        activePage,
+        rotation,
+      })
+        .then(() => {
+          setCloudLastSyncedAt(Date.now());
+          setCloudSyncStatus('synced');
+        })
+        .catch((err) => {
+          if (isQuotaExceededError(err)) {
+            setCloudSyncNote('Kuota harian cloud tercapai');
+          }
+          setCloudSyncStatus('error');
+        });
+    }, 1500);
+
+    return () => {
+      if (sessionSyncTimerRef.current) {
+        window.clearTimeout(sessionSyncTimerRef.current);
+      }
+    };
+  }, [activeDocId, activePage, rotation, isRestoringFile, cloudAuth.user?.uid]);
+
+  // Perform bidirectional sync when user signs in (local + cloud merge)
+  const runCloudSync = useCallback(
+    async (notify = false) => {
+      const user = cloudAuth.user;
+      if (!user) return;
+      if (!navigator.onLine) {
+        setCloudSyncStatus('offline');
+        setCloudSyncNote('Menunggu koneksi internet');
+        return;
+      }
+
+      setCloudSyncStatus('syncing');
+      setCloudSyncNote('Menyinkronkan data...');
+
+      try {
+        await ensureUserBootstrap(user);
+
+        const [remoteAnns, remoteDocs, remoteSession] = await Promise.all([
+          loadCloudAnnotations(user.uid),
+          loadCloudDocuments(user.uid),
+          loadSessionFromCloud(user.uid),
+        ]);
+
+        // Merge annotations (last-write-wins by updatedAt)
+        const remoteAnnMap = new Map(remoteAnns.map((a) => [a.id, a]));
+        const localAnns = annotationsRef.current;
+        const mergedMap = new Map<string, Annotation>();
+        const toPushCreate: Annotation[] = [];
+        const toPushUpdate: Annotation[] = [];
+
+        for (const remote of remoteAnns) {
+          mergedMap.set(remote.id, remote);
+        }
+        for (const local of localAnns) {
+          const remote = remoteAnnMap.get(local.id);
+          if (!remote) {
+            mergedMap.set(local.id, local);
+            toPushCreate.push(local);
+          } else if (local.updatedAt > remote.updatedAt) {
+            mergedMap.set(local.id, local);
+            toPushUpdate.push(local);
+          }
+        }
+
+        const mergedList = Array.from(mergedMap.values());
+        setAnnotations(mergedList);
+
+        for (const a of toPushCreate.slice(0, 100)) {
+          await createAnnotationInCloud(user.uid, a);
+        }
+        for (const a of toPushUpdate.slice(0, 50)) {
+          await updateAnnotationInCloud(user.uid, a, 'meta');
+        }
+
+        // Push local document metadata not yet in cloud
+        const remoteDocMap = new Map(remoteDocs.map((d) => [d.docId, d]));
+        for (const f of filesRef.current) {
+          const existingRemote = remoteDocMap.get(f.id);
+          if (!existingRemote) {
+            let storagePath: string | undefined;
+            let hasCloudBlob = false;
+            if (f.file && !storageUnavailableRef.current) {
+              const up = await uploadFileBlobToCloud(user.uid, f.id, f.file, f.mimeType);
+              if (up.storagePath) {
+                storagePath = up.storagePath;
+                hasCloudBlob = true;
+              } else if (up.unavailable) {
+                setStorageUnavailable(true);
+              }
+            }
+            await syncDocumentMetaToCloud(user.uid, {
+              docId: f.id,
+              name: f.name,
+              kind: f.kind,
+              mimeType: f.mimeType,
+              sizeBytes: f.sizeBytes,
+              pageCount: f.pageCount || 1,
+              hasCloudBlob,
+              storagePath,
+              lastOpenedAt: Date.now(),
+            });
+          }
+        }
+
+        setCloudDocs(remoteDocs);
+
+        // Apply remote reading session if local has no active doc or matching doc exists
+        if (remoteSession?.activeDocId) {
+          const localMatch = filesRef.current.find((f) => f.id === remoteSession.activeDocId);
+          if (localMatch && !activeDocIdRef.current) {
+            setActiveDocId(localMatch.id);
+            setActivePage(Math.min(remoteSession.activePage, Math.max(1, localMatch.pageCount || 1)));
+            setRotation(remoteSession.rotation);
+          }
+        }
+
+        cloudReadyRef.current = true;
+        setCloudLastSyncedAt(Date.now());
+        setCloudSyncStatus('synced');
+        setCloudSyncNote(null);
+        if (notify) showToast('Sinkronisasi cloud selesai');
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          setCloudSyncNote('Kuota harian cloud tercapai');
+        } else {
+          setCloudSyncNote('Gagal terhubung ke cloud');
+        }
+        setCloudSyncStatus('error');
+        if (notify) showToast('Gagal menyinkronkan ke cloud');
+      }
+    },
+    [cloudAuth.user, showToast]
+  );
+
+  // Connect live Firestore sync listeners once authenticated
+  useEffect(() => {
+    const user = cloudAuth.user;
+    if (!cloudAuth.authReady || !user) {
+      cloudReadyRef.current = false;
+      setCloudDocs([]);
+      setCloudSyncStatus('idle');
+      setCloudSyncNote(null);
+      return;
+    }
+
+    let unsubAnns: (() => void) | undefined;
+    let unsubDocs: (() => void) | undefined;
+    let cancelled = false;
+
+    void (async () => {
+      await runCloudSync(false);
+      if (cancelled) return;
+
+      unsubAnns = subscribeCloudAnnotations(
+        user.uid,
+        (remoteAnns) => {
+          setAnnotations((prev) => {
+            const byId = new Map<string, Annotation>();
+            for (const item of prev) byId.set(item.id, item);
+            let changed = false;
+            for (const remote of remoteAnns) {
+              const local = byId.get(remote.id);
+              if (!local || remote.updatedAt >= local.updatedAt) {
+                if (!local || JSON.stringify(local) !== JSON.stringify(remote)) {
+                  byId.set(remote.id, remote);
+                  changed = true;
+                }
+              }
+            }
+            return changed ? Array.from(byId.values()) : prev;
+          });
+          setCloudLastSyncedAt(Date.now());
+          setCloudSyncStatus('synced');
+        },
+        (err) => {
+          if (isQuotaExceededError(err)) {
+            setCloudSyncNote('Kuota harian cloud tercapai');
+          }
+          setCloudSyncStatus('error');
+        }
+      );
+
+      unsubDocs = subscribeCloudDocuments(
+        user.uid,
+        (docs) => {
+          setCloudDocs(docs);
+        },
+        (err) => {
+          if (isQuotaExceededError(err)) {
+            setCloudSyncNote('Kuota harian cloud tercapai');
+          }
+          setCloudSyncStatus('error');
+        }
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+      unsubAnns?.();
+      unsubDocs?.();
+    };
+  }, [cloudAuth.authReady, cloudAuth.user, runCloudSync]);
+
+  // Clear pending debounced annotation timers on unmount
+  useEffect(() => {
+    const timers = annUpdateTimersRef.current;
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
 
   const activeDoc = useMemo(
     () => files.find((f) => f.id === activeDocId) ?? null,
@@ -410,6 +712,37 @@ export default function App() {
             showToast('Penyimpanan penuh: file dibuka sementara saja.');
           }
         });
+
+        // Also sync document metadata (and binary if Storage enabled) to cloud when signed in
+        const activeUser = cloudAuth.user;
+        if (activeUser && cloudReadyRef.current) {
+          void (async () => {
+            let storagePath: string | undefined;
+            let hasCloudBlob = false;
+            if (!storageUnavailableRef.current) {
+              const up = await uploadFileBlobToCloud(activeUser.uid, id, file, mimeType);
+              if (up.storagePath) {
+                storagePath = up.storagePath;
+                hasCloudBlob = true;
+              } else if (up.unavailable) {
+                setStorageUnavailable(true);
+              }
+            }
+            await syncDocumentMetaToCloud(activeUser.uid, {
+              docId: id,
+              name: file.name,
+              kind,
+              mimeType,
+              sizeBytes: file.size,
+              pageCount: 1,
+              hasCloudBlob,
+              storagePath,
+              lastOpenedAt: now + idx,
+            });
+          })().catch(() => {
+            // keep local open smooth
+          });
+        }
       });
 
       if (newlyAdded.length > 0) {
@@ -435,7 +768,7 @@ export default function App() {
           : `${supported.length} file dibuka & tersimpan`
       );
     },
-    [files, hydratePdfMetadata, showToast]
+    [files, hydratePdfMetadata, showToast, cloudAuth.user]
   );
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -472,6 +805,14 @@ export default function App() {
         // ignore delete errors
       });
 
+      const activeUser = cloudAuth.user;
+      if (activeUser && cloudReadyRef.current) {
+        const remote = cloudDocs.find((c) => c.docId === docId);
+        void deleteDocumentFromCloud(activeUser.uid, docId, remote?.storagePath).catch(() => {
+          // ignore background cloud delete error
+        });
+      }
+
       setFiles((prev) => {
         const next = prev.filter((f) => f.id !== docId);
         if (activeDocId === docId) {
@@ -484,7 +825,61 @@ export default function App() {
       });
       showToast('File dihapus dari daftar tersimpan');
     },
-    [files, activeDocId, showToast]
+    [files, activeDocId, showToast, cloudAuth.user, cloudDocs]
+  );
+
+  // Download a cloud-backed document binary into local IndexedDB and open it
+  const handleDownloadCloudDoc = useCallback(
+    async (meta: CloudDocumentMeta) => {
+      if (!meta.storagePath) {
+        showToast('Isi file belum tersedia di cloud.');
+        return;
+      }
+      setDownloadingDocId(meta.docId);
+      try {
+        const blob = await downloadFileBlobFromCloud(meta.storagePath);
+        const url = URL.createObjectURL(blob);
+        fileUrlsRef.current.set(meta.docId, url);
+        const fileObj = new File([blob], meta.name, {
+          type: meta.mimeType,
+          lastModified: meta.lastOpenedAt || Date.now(),
+        });
+        const doc: DocFile = {
+          id: meta.docId,
+          name: meta.name,
+          relativePath: meta.name,
+          subfolder: '',
+          kind: meta.kind,
+          mimeType: meta.mimeType,
+          sizeBytes: blob.size || meta.sizeBytes,
+          url,
+          pageCount: meta.pageCount || 1,
+          file: fileObj,
+        };
+        await saveStoredFile({
+          id: doc.id,
+          name: doc.name,
+          kind: doc.kind,
+          mimeType: doc.mimeType,
+          sizeBytes: doc.sizeBytes,
+          pageCount: doc.pageCount,
+          blob,
+          lastOpenedAt: Date.now(),
+        });
+        setFiles((prev) => [doc, ...prev.filter((f) => f.id !== doc.id)]);
+        hydratePdfMetadata([doc]);
+        setActiveDocId(doc.id);
+        setActivePage(1);
+        setRotation(0);
+        setShowLeftSidebar(false);
+        showToast(`"${meta.name}" diunduh dari cloud`);
+      } catch {
+        showToast('Gagal mengunduh file dari cloud');
+      } finally {
+        setDownloadingDocId(null);
+      }
+    },
+    [hydratePdfMetadata, showToast]
   );
 
   // Mutation helper with Undo/Redo
@@ -515,8 +910,13 @@ export default function App() {
       if (input.shape === 'pin') {
         setActiveTool('select');
       }
+      if (cloudAuth.user && cloudReadyRef.current) {
+        void createAnnotationInCloud(cloudAuth.user.uid, newAnn).catch(() => {
+          setCloudSyncStatus('error');
+        });
+      }
     },
-    [commitAnnotations]
+    [commitAnnotations, cloudAuth.user]
   );
 
   const handleApplyAutoAnnotations = useCallback(
@@ -533,6 +933,12 @@ export default function App() {
         updatedAt: baseTs + idx,
       }));
       commitAnnotations((prev) => [...prev, ...created]);
+      if (cloudAuth.user && cloudReadyRef.current) {
+        const uid = cloudAuth.user.uid;
+        void Promise.all(created.slice(0, 100).map((a) => createAnnotationInCloud(uid, a))).catch(
+          () => setCloudSyncStatus('error')
+        );
+      }
       setShowAnnotations(true);
       setSelectedAnnotationId(created[0].id);
       setActiveTool('select');
@@ -551,34 +957,79 @@ export default function App() {
       }
       showToast(`${created.length} anotasi otomatis ditambahkan`);
     },
-    [activePage, commitAnnotations, showToast]
+    [activePage, commitAnnotations, showToast, cloudAuth.user]
   );
 
   const handleUpdateAnnotation = useCallback(
     (id: string, patch: Partial<Annotation>) => {
+      const ts = Date.now();
+      let updatedItem: Annotation | null = null;
       setAnnotations((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: Date.now() } : a))
+        prev.map((a) => {
+          if (a.id !== id) return a;
+          updatedItem = { ...a, ...patch, updatedAt: ts };
+          return updatedItem;
+        })
       );
+
+      const uid = cloudAuth.user?.uid;
+      if (uid && cloudReadyRef.current) {
+        const isGeometry =
+          'x' in patch ||
+          'y' in patch ||
+          'w' in patch ||
+          'h' in patch ||
+          'x2' in patch ||
+          'y2' in patch ||
+          'points' in patch ||
+          'page' in patch;
+        const mode: 'meta' | 'geometry' = isGeometry ? 'geometry' : 'meta';
+        const existingTimer = annUpdateTimersRef.current.get(id);
+        if (existingTimer) window.clearTimeout(existingTimer);
+        const timer = window.setTimeout(() => {
+          annUpdateTimersRef.current.delete(id);
+          const latest = annotationsRef.current.find((a) => a.id === id) ?? updatedItem;
+          if (!latest) return;
+          void updateAnnotationInCloud(uid, latest, mode).catch(() => {
+            setCloudSyncStatus('error');
+          });
+        }, 1000);
+        annUpdateTimersRef.current.set(id, timer);
+      }
     },
-    []
+    [cloudAuth.user?.uid]
   );
 
   const handleDeleteAnnotation = useCallback(
     (id: string) => {
       commitAnnotations((prev) => prev.filter((a) => a.id !== id));
       setSelectedAnnotationId((curr) => (curr === id ? null : curr));
+      if (cloudAuth.user && cloudReadyRef.current) {
+        void deleteAnnotationFromCloud(cloudAuth.user.uid, id).catch(() => {
+          setCloudSyncStatus('error');
+        });
+      }
     },
-    [commitAnnotations]
+    [commitAnnotations, cloudAuth.user]
   );
 
   const handleClearPageAnnotations = useCallback(() => {
     if (!activeDoc) return;
+    const removedIds = annotationsRef.current
+      .filter((a) => a.docId === activeDoc.id && a.page === activePage)
+      .map((a) => a.id);
     commitAnnotations((prev) =>
       prev.filter((a) => !(a.docId === activeDoc.id && a.page === activePage))
     );
     setSelectedAnnotationId(null);
+    if (cloudAuth.user && cloudReadyRef.current && removedIds.length > 0) {
+      const uid = cloudAuth.user.uid;
+      void Promise.all(removedIds.map((id) => deleteAnnotationFromCloud(uid, id))).catch(() => {
+        setCloudSyncStatus('error');
+      });
+    }
     showToast('Semua anotasi di halaman ini dihapus');
-  }, [activeDoc, activePage, commitAnnotations, showToast]);
+  }, [activeDoc, activePage, commitAnnotations, showToast, cloudAuth.user]);
 
   const handleUndo = useCallback(() => {
     setHistoryPast((past) => {
@@ -685,17 +1136,26 @@ export default function App() {
           showToast('Format file JSON tidak valid');
           return;
         }
+        const validItems: Annotation[] = list.filter(
+          (a): a is Annotation => Boolean(a && typeof a.id === 'string' && typeof a.docId === 'string')
+        );
         commitAnnotations((prev) => {
           const map = new Map<string, Annotation>();
           for (const a of prev) map.set(a.id, a);
-          for (const a of list) {
-            if (a && typeof a.id === 'string' && typeof a.docId === 'string') {
-              map.set(a.id, a);
-            }
+          for (const a of validItems) {
+            map.set(a.id, a);
           }
           return Array.from(map.values());
         });
-        showToast(`${list.length} anotasi berhasil diimpor`);
+        const activeUser = cloudUserRef.current;
+        if (activeUser && cloudReadyRef.current && validItems.length > 0) {
+          void Promise.all(
+            validItems.slice(0, 100).map((a) => createAnnotationInCloud(activeUser.uid, a))
+          ).catch(() => {
+            setCloudSyncStatus('error');
+          });
+        }
+        showToast(`${validItems.length} anotasi berhasil diimpor`);
       } catch {
         showToast('Gagal membaca file JSON');
       }
@@ -828,6 +1288,21 @@ export default function App() {
           onApplyUpdate: appUpdate.applyUpdate,
           onForceResetCache: appUpdate.forceClearCacheAndReload,
         }}
+        cloudSync={{
+          user: cloudAuth.user,
+          authReady: cloudAuth.authReady,
+          isSigningIn: cloudAuth.isSigningIn,
+          authError: cloudAuth.authError,
+          syncStatus: cloudSyncStatus,
+          lastSyncedAt: cloudLastSyncedAt,
+          syncNote: cloudSyncNote,
+          cloudDocCount: cloudDocs.length,
+          cloudAnnCount: annotations.length,
+          storageUnavailable,
+          onSignIn: () => void cloudAuth.signInWithGoogle(),
+          onSignOut: () => void cloudAuth.signOutAccount(),
+          onSyncNow: () => void runCloudSync(true),
+        }}
         onToggleLeftSidebar={() => setShowLeftSidebar((v) => !v)}
         onToggleRightPanel={() => setShowRightPanel((v) => !v)}
         onToggleDark={() => setIsDark((v) => !v)}
@@ -861,8 +1336,11 @@ export default function App() {
             activePage={activePage}
             annotationCountByDoc={annotationCountByDoc}
             annotationCountByPage={annotationCountByPage}
+            cloudDocs={cloudDocs}
+            downloadingDocId={downloadingDocId}
             onSelectDoc={handleSelectDoc}
             onRemoveDoc={handleRemoveDoc}
+            onDownloadCloudDoc={(meta) => void handleDownloadCloudDoc(meta)}
             onJumpToPage={(page) => {
               setActivePage(page);
               setSelectedAnnotationId(null);

@@ -1,6 +1,7 @@
 import { FileUp, PanelLeft, PanelRight, Sun, Moon } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import { UpdateStatusButton } from './UpdateStatusButton';
+import { CloudSyncButton, CloudSyncProps } from './CloudSyncButton';
 import { AppVersionInfo, UpdateStatus } from '../hooks/useAppUpdate';
 
 interface AppUpdateProps {
@@ -21,6 +22,7 @@ interface TopBarProps {
   showRightPanel: boolean;
   isDark: boolean;
   appUpdate: AppUpdateProps;
+  cloudSync: CloudSyncProps;
   onToggleLeftSidebar: () => void;
   onToggleRightPanel: () => void;
   onToggleDark: () => void;
@@ -32,6 +34,7 @@ export function TopBar({
   showRightPanel,
   isDark,
   appUpdate,
+  cloudSync,
   onToggleLeftSidebar,
   onToggleRightPanel,
   onToggleDark,
@@ -39,9 +42,9 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="relative shrink-0 bg-white dark:bg-[#131924] border-b border-slate-200/90 dark:border-slate-800 pt-[env(safe-area-inset-top)] z-30 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-      <div className="h-[3.75rem] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] flex items-center justify-between gap-1.5">
+      <div className="h-[3.75rem] pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))] flex items-center justify-between gap-1">
         {/* Left: Sidebar toggle + Brand */}
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={onToggleLeftSidebar}
@@ -56,21 +59,23 @@ export function TopBar({
             <PanelLeft className="w-5 h-5" strokeWidth={2.1} />
           </button>
 
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <img
               src="/icon.svg"
               alt=""
               aria-hidden="true"
-              className="w-7 h-7 rounded-lg shrink-0 hidden min-[370px]:block"
+              className="w-7 h-7 rounded-lg shrink-0 hidden min-[390px]:block"
             />
-            <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap truncate">
+            <span className="text-sm min-[410px]:text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap truncate">
               SkemaMesin
             </span>
           </div>
         </div>
 
-        {/* Right: Actions + single Open File button */}
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Right: Actions + Cloud + Open File button */}
+        <div className="flex items-center gap-0.5 min-[400px]:gap-1 shrink-0">
+          <CloudSyncButton {...cloudSync} />
+
           <PWAInstallButton />
 
           <UpdateStatusButton
@@ -91,7 +96,7 @@ export function TopBar({
             onClick={onToggleDark}
             title={isDark ? 'Mode terang' : 'Mode gelap'}
             aria-label={isDark ? 'Mode terang' : 'Mode gelap'}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            className="w-9 min-[400px]:w-10 h-10 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             {isDark ? <Sun className="w-5 h-5" strokeWidth={2.1} /> : <Moon className="w-5 h-5" strokeWidth={2.1} />}
           </button>
@@ -101,10 +106,12 @@ export function TopBar({
             onClick={onOpenFile}
             title="Open File (PDF / Foto)"
             aria-label="Open File"
-            className="inline-flex items-center gap-1.5 px-3 h-10 text-xs min-[400px]:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 active:bg-blue-900 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ml-0.5"
+            className="inline-flex items-center gap-1.5 px-2.5 min-[410px]:px-3 h-10 text-xs min-[400px]:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 active:bg-blue-900 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ml-0.5"
           >
             <FileUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            <span>Open File</span>
+            <span>
+              Open<span className="hidden min-[430px]:inline"> File</span>
+            </span>
           </button>
 
           <button

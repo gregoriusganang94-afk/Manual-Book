@@ -7,8 +7,12 @@ import {
   Bookmark,
   PanelLeftClose,
   Trash2,
+  Cloud,
+  CloudDownload,
+  Loader2,
 } from 'lucide-react';
 import { DocFile, FileFilter, formatBytes } from '../types/doc';
+import type { CloudDocumentMeta } from '../services/cloudSync';
 
 interface FolderSidebarProps {
   files: DocFile[];
@@ -16,8 +20,11 @@ interface FolderSidebarProps {
   activePage: number;
   annotationCountByDoc: Record<string, number>;
   annotationCountByPage: Record<number, number>;
+  cloudDocs?: CloudDocumentMeta[];
+  downloadingDocId?: string | null;
   onSelectDoc: (docId: string) => void;
   onRemoveDoc: (docId: string) => void;
+  onDownloadCloudDoc?: (meta: CloudDocumentMeta) => void;
   onJumpToPage: (page: number) => void;
   onOpenFile: () => void;
   onClose?: () => void;
@@ -29,8 +36,11 @@ export function FolderSidebar({
   activePage,
   annotationCountByDoc,
   annotationCountByPage,
+  cloudDocs = [],
+  downloadingDocId = null,
   onSelectDoc,
   onRemoveDoc,
+  onDownloadCloudDoc,
   onJumpToPage,
   onOpenFile,
   onClose,
@@ -57,6 +67,17 @@ export function FolderSidebar({
       return true;
     });
   }, [files, filter, query]);
+
+  const localDocIds = useMemo(() => new Set(files.map((f) => f.id)), [files]);
+  const cloudOnlyDocs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return cloudDocs.filter((c) => {
+      if (localDocIds.has(c.docId)) return false;
+      if (filter !== 'all' && c.kind !== filter) return false;
+      if (q && !c.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [cloudDocs, localDocIds, filter, query]);
 
   const groupedBookmarks = useMemo(() => {
     const list = activeDoc?.bookmarks ?? [];
@@ -249,16 +270,16 @@ export function FolderSidebar({
               </div>
             ))
           )
-        ) : files.length === 0 ? (
+        ) : files.length === 0 && cloudOnlyDocs.length === 0 ? (
           <div className="px-3 py-10 text-center">
             <p className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300">
               Belum ada file dibuka
             </p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 leading-relaxed">
-              Tekan tombol <strong>Open File</strong> di bawah untuk membuka PDF atau foto. File terakhir otomatis tersimpan di HP.
+              Tekan tombol <strong>Open File</strong> di bawah untuk membuka PDF atau foto. File terakhir otomatis tersimpan di perangkat dan disinkronkan saat login cloud.
             </p>
           </div>
-        ) : filteredFiles.length === 0 ? (
+        ) : filteredFiles.length === 0 && cloudOnlyDocs.length === 0 ? (
           <div className="px-3 py-8 text-center">
             <p className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300">
               Tidak ada file cocok
@@ -335,6 +356,60 @@ export function FolderSidebar({
               </div>
             );
           })
+        )}
+
+        {activeMode === 'files' && cloudOnlyDocs.length > 0 && (
+          <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
+            <div className="flex items-center gap-1.5 px-2 text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
+              <Cloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>Tersimpan di Cloud ({cloudOnlyDocs.length})</span>
+            </div>
+            {cloudOnlyDocs.map((c) => {
+              const annCount = annotationCountByDoc[c.docId] ?? 0;
+              const isDownloading = downloadingDocId === c.docId;
+              const canDownload = Boolean(c.hasCloudBlob && c.storagePath && onDownloadCloudDoc);
+              return (
+                <div
+                  key={c.docKey}
+                  className="flex items-center gap-2 p-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40"
+                >
+                  <div className="w-9 h-9 rounded-md shrink-0 bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center">
+                    <Cloud className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[0.78rem] font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {c.name}
+                    </div>
+                    <div className="text-[0.656rem] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                      {c.kind === 'pdf' ? `PDF · ${c.pageCount} hal` : 'Foto'} · {formatBytes(c.sizeBytes)}
+                      {annCount > 0 ? ` · ${annCount} catatan` : ''}
+                    </div>
+                  </div>
+                  {canDownload ? (
+                    <button
+                      type="button"
+                      disabled={isDownloading}
+                      onClick={() => onDownloadCloudDoc?.(c)}
+                      title="Unduh file dari Cloud"
+                      aria-label={`Unduh ${c.name}`}
+                      className="h-8 px-2 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      {isDownloading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CloudDownload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isDownloading ? '...' : 'Unduh'}</span>
+                    </button>
+                  ) : (
+                    <span className="text-[0.625rem] font-medium text-slate-400 shrink-0">
+                      Info saja
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
