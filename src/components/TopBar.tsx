@@ -39,7 +39,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="relative shrink-0 bg-white dark:bg-[#131924] border-b border-slate-200/90 dark:border-slate-800 pt-[env(safe-area-inset-top)] z-30 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-      <div className="h-[56px] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] flex items-center justify-between gap-1.5">
+      <div className="h-[3.75rem] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] flex items-center justify-between gap-1.5">
         {/* Left: Sidebar toggle + Brand */}
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -47,13 +47,13 @@ export function TopBar({
             onClick={onToggleLeftSidebar}
             title={showLeftSidebar ? 'Tutup daftar file' : 'Buka daftar file'}
             aria-label={showLeftSidebar ? 'Tutup daftar file' : 'Buka daftar file'}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               showLeftSidebar
                 ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <PanelLeft className="w-[18px] h-[18px]" />
+            <PanelLeft className="w-5 h-5" strokeWidth={2.1} />
           </button>
 
           <div className="flex items-center gap-2 min-w-0">
@@ -61,9 +61,9 @@ export function TopBar({
               src="/icon.svg"
               alt=""
               aria-hidden="true"
-              className="w-6 h-6 rounded-md shrink-0 hidden min-[370px]:block"
+              className="w-7 h-7 rounded-lg shrink-0 hidden min-[370px]:block"
             />
-            <span className="text-[15.5px] font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap truncate">
+            <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap truncate">
               SkemaMesin
             </span>
           </div>
@@ -91,9 +91,9 @@ export function TopBar({
             onClick={onToggleDark}
             title={isDark ? 'Mode terang' : 'Mode gelap'}
             aria-label={isDark ? 'Mode terang' : 'Mode gelap'}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
-            {isDark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+            {isDark ? <Sun className="w-5 h-5" strokeWidth={2.1} /> : <Moon className="w-5 h-5" strokeWidth={2.1} />}
           </button>
 
           <button
@@ -101,9 +101,9 @@ export function TopBar({
             onClick={onOpenFile}
             title="Open File (PDF / Foto)"
             aria-label="Open File"
-            className="inline-flex items-center gap-1.5 px-3 h-9 text-[12.5px] font-semibold text-white bg-blue-700 hover:bg-blue-800 active:bg-blue-900 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ml-0.5"
+            className="inline-flex items-center gap-1.5 px-3 h-10 text-xs min-[400px]:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 active:bg-blue-900 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ml-0.5"
           >
-            <FileUp className="w-3.5 h-3.5 shrink-0" />
+            <FileUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             <span>Open File</span>
           </button>
 
@@ -112,13 +112,13 @@ export function TopBar({
             onClick={onToggleRightPanel}
             title={showRightPanel ? 'Tutup panel anotasi' : 'Buka panel anotasi'}
             aria-label={showRightPanel ? 'Tutup panel anotasi' : 'Buka panel anotasi'}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               showRightPanel
                 ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <PanelRight className="w-[18px] h-[18px]" />
+            <PanelRight className="w-5 h-5" strokeWidth={2.1} />
           </button>
         </div>
       </div>

@@ -1000,7 +1000,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
 
     // Minimap math (compact on mobile so it stays out of the way)
     const minimapSrc = activeDoc?.kind === 'pdf' ? pdfMinimapUrl : activeDoc?.url;
-    const miniBoxSize = 116;
+    const miniBoxSize = Math.round(Math.min(340, Math.max(140, containerSize.width * 0.3)));
     const miniScale = miniBoxSize / Math.max(rotatedW, rotatedH);
     const miniW = Math.round(rotatedW * miniScale);
     const miniH = Math.round(rotatedH * miniScale);
@@ -1034,28 +1034,28 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     if (!activeDoc) {
       return (
         <div className="flex-1 drafting-surface flex items-center justify-center p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          <div className="w-full max-w-[360px] rounded-3xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_36px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)] px-6 py-8 text-center">
+          <div className="w-full max-w-[22.5rem] rounded-3xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_36px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)] px-6 py-8 text-center">
             <div className="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-900/70 flex items-center justify-center mx-auto mb-5">
-              <FileUp className="w-7 h-7 text-blue-700 dark:text-blue-400" />
+              <FileUp className="w-8 h-8 text-blue-700 dark:text-blue-400" />
             </div>
-            <h3 className="text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
               Buka Wiring Diagram atau Manual
             </h3>
-            <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
               Pilih file PDF atau foto skema mesin dari perangkat Anda untuk mulai membaca, zoom, dan memberi anotasi.
             </p>
             <button
               type="button"
               onClick={onOpenFile}
-              className="mt-6 w-full h-11 inline-flex items-center justify-center gap-2 px-6 rounded-xl bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
+              className="mt-6 w-full h-12 inline-flex items-center justify-center gap-2.5 px-6 rounded-xl bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
             >
-              <FileUp className="w-4 h-4" />
+              <FileUp className="w-5 h-5" />
               Open File
             </button>
-            <p className="mt-4 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+            <p className="mt-4 text-xs font-medium text-slate-400 dark:text-slate-500">
               PDF multi-halaman &middot; JPG &middot; PNG &middot; WEBP
             </p>
-            <p className="mt-1 text-[11px] text-slate-400/90 dark:text-slate-500/90">
+            <p className="mt-1 text-xs text-slate-400/90 dark:text-slate-500/90">
               File terakhir otomatis tersimpan di HP Anda.
             </p>
           </div>
@@ -1551,7 +1551,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
           </div>
         )}
 
-        {/* Subtle Edge Reopen Tabs when Sidebars are Closed */}
+        {/* Edge Reopen Tabs when Sidebars are Closed */}
         {!showLeftSidebar && (
           <button
             type="button"
@@ -1559,9 +1559,9 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             onClick={onToggleLeftSidebar}
             title="Buka panel file & daftar isi"
             aria-label="Buka panel file"
-            className="absolute left-[env(safe-area-inset-left)] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-r-lg bg-white/92 dark:bg-[#131924]/92 border border-l-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
+            className="absolute left-[env(safe-area-inset-left)] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-9 h-16 rounded-r-xl bg-white/95 dark:bg-[#131924]/95 border border-l-0 border-slate-200 dark:border-slate-700 text-slate-600 hover:text-blue-700 dark:text-slate-300 dark:hover:text-blue-400 shadow-md active:scale-95 transition-all cursor-pointer"
           >
-            <PanelLeftOpen className="w-3.5 h-3.5" />
+            <PanelLeftOpen className="w-5 h-5" strokeWidth={2.2} />
           </button>
         )}
         {!showRightPanel && (
@@ -1571,9 +1571,9 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             onClick={onToggleRightPanel}
             title="Buka panel anotasi"
             aria-label="Buka panel anotasi"
-            className="absolute right-[env(safe-area-inset-right)] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-l-lg bg-white/92 dark:bg-[#131924]/92 border border-r-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
+            className="absolute right-[env(safe-area-inset-right)] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-9 h-16 rounded-l-xl bg-white/95 dark:bg-[#131924]/95 border border-r-0 border-slate-200 dark:border-slate-700 text-slate-600 hover:text-blue-700 dark:text-slate-300 dark:hover:text-blue-400 shadow-md active:scale-95 transition-all cursor-pointer"
           >
-            <PanelRightOpen className="w-3.5 h-3.5" />
+            <PanelRightOpen className="w-5 h-5" strokeWidth={2.2} />
           </button>
         )}
 
@@ -1586,8 +1586,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
               ? { left: zoomBarPos.x, top: zoomBarPos.y }
               : undefined
           }
-          className={`absolute z-20 flex items-center gap-0.5 pl-1 pr-1.5 py-1 rounded-2xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-700/90 shadow-lg backdrop-blur-xs ${
-            zoomBarPos ? '' : 'bottom-[calc(3.8rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2'
+          className={`absolute z-20 flex items-center gap-0.5 pl-1 pr-1.5 py-1.5 rounded-2xl bg-white/96 dark:bg-[#131924]/96 border border-slate-200 dark:border-slate-700 shadow-xl backdrop-blur-xs ${
+            zoomBarPos ? '' : 'bottom-[calc(4.9rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2'
           }`}
         >
           <div
@@ -1597,26 +1597,26 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             onPointerCancel={endWidgetDrag}
             title="Geser bar zoom"
             aria-label="Geser posisi bar zoom"
-            className="h-9 px-1 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none"
+            className="w-7 h-11 min-[400px]:w-8 min-[400px]:h-12 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none"
           >
-            <GripVertical className="w-3.5 h-3.5" />
+            <GripVertical className="w-5 h-5" />
           </div>
           <button
             type="button"
             onClick={() => zoomBy(1 / 1.35)}
             aria-label="Perkecil"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
+            className="w-11 h-11 min-[400px]:w-12 min-[400px]:h-12 rounded-xl flex items-center justify-center text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 transition-colors cursor-pointer"
           >
-            <ZoomOut className="w-4 h-4" />
+            <ZoomOut className="w-6 h-6" strokeWidth={2.2} />
           </button>
           <button
             type="button"
             onClick={cycleFitModeMobile}
             title={isNearFitWidth ? 'Ubah ke pas seluruh halaman' : 'Ubah ke pas lebar layar'}
-            className={`min-w-[58px] h-9 px-2 rounded-lg text-[11.5px] font-semibold tabular-nums whitespace-nowrap cursor-pointer ${
+            className={`min-w-[4.25rem] h-11 min-[400px]:h-12 px-2.5 rounded-xl text-sm font-bold tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
               isNearFitWidth || isNearFitPage
                 ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
-                : 'text-slate-800 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800'
+                : 'text-slate-900 dark:text-slate-50 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700'
             }`}
           >
             {isNearFitWidth
@@ -1629,30 +1629,30 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             type="button"
             onClick={() => zoomBy(1.35)}
             aria-label="Perbesar"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800 cursor-pointer"
+            className="w-11 h-11 min-[400px]:w-12 min-[400px]:h-12 rounded-xl flex items-center justify-center text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 transition-colors cursor-pointer"
           >
-            <ZoomIn className="w-4 h-4" />
+            <ZoomIn className="w-6 h-6" strokeWidth={2.2} />
           </button>
-          <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+          <div className="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-0.5" />
           <button
             type="button"
             onClick={onRotate}
             title={isAutoRotatedForPortrait ? 'Diputar otomatis untuk potrait · ketuk untuk putar 90°' : 'Putar 90°'}
             aria-label="Putar halaman 90 derajat"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-11 h-11 min-[400px]:w-12 min-[400px]:h-12 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
               isAutoRotatedForPortrait
                 ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
-                : 'text-slate-700 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800'
+                : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700'
             }`}
           >
-            <RotateCw className="w-4 h-4" />
+            <RotateCw className="w-5 h-5" strokeWidth={2.2} />
           </button>
         </div>
 
         {/* Bottom-center Navigation Capsule (File Prev/Next + PDF Pages) */}
         <div
           data-ui-overlay="true"
-          className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-1 px-2.5 py-1 rounded-2xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-700/90 shadow-md backdrop-blur-xs text-xs text-slate-700 dark:text-slate-200 z-20"
+          className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1.5 rounded-2xl bg-white/96 dark:bg-[#131924]/96 border border-slate-200 dark:border-slate-700 shadow-lg backdrop-blur-xs text-sm text-slate-800 dark:text-slate-100 z-20"
         >
           <button
             type="button"
@@ -1660,33 +1660,33 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             disabled={!hasPrevFile}
             title="File sebelumnya ([)"
             aria-label="File sebelumnya"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+            className="w-10 h-11 min-[400px]:w-11 min-[400px]:h-11 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-6 h-6" strokeWidth={2.25} />
           </button>
 
           {activeDoc.kind === 'pdf' && activeDoc.pageCount > 1 && (
             <>
-              <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
+              <div className="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-0.5" />
               <button
                 type="button"
                 onClick={() => onPageChange(Math.max(1, activePage - 1))}
                 disabled={activePage <= 1}
                 aria-label="Halaman sebelumnya"
-                className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                className="w-10 h-11 min-[400px]:w-11 min-[400px]:h-11 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 transition-colors cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-6 h-6" strokeWidth={2.25} />
               </button>
-              <form onSubmit={submitPageJump} className="flex items-center gap-1 px-1">
+              <form onSubmit={submitPageJump} className="flex items-center gap-1.5 px-1">
                 <input
                   type="text"
                   value={pageInput}
                   onChange={(e) => setPageInput(e.target.value)}
                   onBlur={submitPageJump}
                   aria-label="Nomor halaman"
-                  className="w-9 text-center font-mono text-xs tabular-nums py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                  className="w-12 h-9 text-center font-mono text-sm font-semibold tabular-nums rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/40"
                 />
-                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="font-mono text-sm font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                   / {activeDoc.pageCount}
                 </span>
               </form>
@@ -1695,23 +1695,23 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                 onClick={() => onPageChange(Math.min(activeDoc.pageCount, activePage + 1))}
                 disabled={activePage >= activeDoc.pageCount}
                 aria-label="Halaman berikutnya"
-                className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                className="w-10 h-11 min-[400px]:w-11 min-[400px]:h-11 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 transition-colors cursor-pointer"
               >
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-6 h-6" strokeWidth={2.25} />
               </button>
             </>
           )}
 
-          <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
+          <div className="w-px h-7 bg-slate-200 dark:bg-slate-700 mx-0.5" />
           <button
             type="button"
             onClick={onNextFile}
             disabled={!hasNextFile}
             title="File berikutnya (])"
             aria-label="File berikutnya"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+            className="w-10 h-11 min-[400px]:w-11 min-[400px]:h-11 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-6 h-6" strokeWidth={2.25} />
           </button>
         </div>
 
@@ -1725,12 +1725,12 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                 ? { left: minimapPos.x, top: minimapPos.y }
                 : undefined
             }
-            className={`absolute p-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-lg z-20 ${
+            className={`absolute p-1.5 rounded-2xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-xl z-20 ${
               minimapPos ? '' : 'top-3 right-[calc(0.75rem+env(safe-area-inset-right))]'
             }`}
           >
             {/* Drag handle header */}
-            <div className="flex items-center justify-between gap-1 px-0.5 pb-1 mb-0.5">
+            <div className="flex items-center justify-between gap-1.5 px-1 pb-1.5">
               <div
                 onPointerDown={(e) => startWidgetDrag('minimap', e)}
                 onPointerMove={moveWidgetDrag}
@@ -1738,9 +1738,9 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                 onPointerCancel={endWidgetDrag}
                 title="Geser posisi mini view"
                 aria-label="Geser posisi mini view"
-                className="flex-1 flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 cursor-grab active:cursor-grabbing touch-none select-none py-0.5"
+                className="flex-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-grab active:cursor-grabbing touch-none select-none py-0.5"
               >
-                <GripHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <GripHorizontal className="w-4 h-4 shrink-0" />
                 <span className="truncate">Mini View</span>
               </div>
               <button
@@ -1751,9 +1751,9 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                 }}
                 title="Tutup mini view"
                 aria-label="Tutup mini view"
-                className="p-0.5 rounded text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
               >
-                <X className="w-3 h-3" />
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div

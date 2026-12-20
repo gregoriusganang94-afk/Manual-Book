@@ -1003,7 +1003,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium shadow-xl pointer-events-none whitespace-nowrap max-w-[calc(100vw-24px)] truncate"
+          className="fixed bottom-[calc(9.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium shadow-xl pointer-events-none whitespace-nowrap max-w-[calc(100vw-1.5rem)] truncate"
         >
           {toast}
         </div>
@@ -1024,7 +1024,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-[calc(64px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 pl-3 pr-2 py-2 rounded-2xl bg-slate-900 dark:bg-blue-700 text-white shadow-xl border border-slate-700/80 dark:border-blue-500/60 max-w-[calc(100vw-24px)]"
+          className="fixed top-[calc(4.25rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 pl-3.5 pr-2 py-2 rounded-2xl bg-slate-900 dark:bg-blue-700 text-white shadow-xl border border-slate-700/80 dark:border-blue-500/60 max-w-[calc(100vw-1.5rem)]"
         >
           <ArrowUpCircle className="w-4 h-4 text-blue-400 dark:text-blue-100 shrink-0" />
           <span className="text-xs font-medium whitespace-nowrap truncate">

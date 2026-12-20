@@ -139,7 +139,7 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="w-[86vw] max-w-[336px] shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-2xl pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <aside className="w-[86vw] max-w-[21rem] shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-2xl pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Top tab switch + close button */}
       <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
         <div className="flex-1 grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
@@ -188,7 +188,7 @@ export function InspectorPanel({
                 <button
                   type="button"
                   onClick={() => setScope('all')}
-                  className={`py-1 text-[11px] font-medium rounded transition-colors tabular-nums cursor-pointer ${
+                  className={`py-1 text-[0.6875rem] font-medium rounded transition-colors tabular-nums cursor-pointer ${
                     scope === 'all'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -199,7 +199,7 @@ export function InspectorPanel({
                 <button
                   type="button"
                   onClick={() => setScope('page')}
-                  className={`py-1 text-[11px] font-medium rounded transition-colors tabular-nums cursor-pointer ${
+                  className={`py-1 text-[0.6875rem] font-medium rounded transition-colors tabular-nums cursor-pointer ${
                     scope === 'page'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -227,7 +227,7 @@ export function InspectorPanel({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari kode (-Q1, 1601) atau catatan..."
                 aria-label="Cari anotasi"
-                className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full pl-8 pr-3 py-1.5 text-[0.78rem] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
               />
             </div>
 
@@ -247,7 +247,7 @@ export function InspectorPanel({
                     key={item.id}
                     type="button"
                     onClick={() => setCatFilter(item.id)}
-                    className={`px-2 py-1 text-[11px] font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-2 py-1 text-[0.6875rem] font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                       active
                         ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -264,7 +264,7 @@ export function InspectorPanel({
           <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-1.5">
             {filteredList.length === 0 ? (
               <div className="px-3 py-8 text-center">
-                <p className="text-[13px] font-medium text-slate-700 dark:text-slate-300">
+                <p className="text-[0.8125rem] font-medium text-slate-700 dark:text-slate-300">
                   {sourceList.length === 0
                     ? 'Belum ada anotasi'
                     : 'Tidak ada anotasi cocok'}
@@ -296,7 +296,7 @@ export function InspectorPanel({
                   >
                     <div className="flex items-start gap-2.5">
                       <span
-                        className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[11px] font-bold text-white tabular-nums mt-0.5"
+                        className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[0.6875rem] font-bold text-white tabular-nums mt-0.5"
                         style={{ backgroundColor: ann.color }}
                       >
                         {pinNum != null ? pinNum : <ShapeIcon className="w-3 h-3" />}
@@ -305,20 +305,20 @@ export function InspectorPanel({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-1.5">
                           {ann.code && (
-                            <span className="font-mono text-[11px] font-semibold text-slate-900 dark:text-slate-100 shrink-0">
+                            <span className="font-mono text-[0.6875rem] font-semibold text-slate-900 dark:text-slate-100 shrink-0">
                               {ann.code}
                             </span>
                           )}
-                          <span className="text-[12.5px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <span className="text-[0.78rem] font-semibold text-slate-900 dark:text-slate-100 truncate">
                             {ann.title || 'Catatan tanpa judul'}
                           </span>
                         </div>
                         {ann.note && (
-                          <p className="text-[11.5px] text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                          <p className="text-[0.72rem] text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">
                             {ann.note}
                           </p>
                         )}
-                        <div className="text-[10.5px] text-slate-400 dark:text-slate-500 mt-1.5 tabular-nums">
+                        <div className="text-[0.656rem] text-slate-400 dark:text-slate-500 mt-1.5 tabular-nums">
                           {isMultiPage && (
                             <>
                               <span
@@ -357,7 +357,7 @@ export function InspectorPanel({
                   onClick={() => onDeleteAnnotation(selectedAnn.id)}
                   title="Hapus anotasi ini"
                   aria-label="Hapus anotasi ini"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Hapus
@@ -394,7 +394,7 @@ export function InspectorPanel({
                       onClick={() =>
                         onUpdateAnnotation(selectedAnn.id, { category: cat, color: meta.color })
                       }
-                      className={`flex-1 py-1 text-[10.5px] font-medium rounded-md border transition-colors cursor-pointer ${
+                      className={`flex-1 py-1 text-[0.656rem] font-medium rounded-md border transition-colors cursor-pointer ${
                         active
                           ? `${meta.bgLight} ${meta.textLight} ${meta.bgDark} ${meta.textDark} border-current`
                           : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800'
@@ -420,13 +420,13 @@ export function InspectorPanel({
           {/* Footer clear action */}
           {pageAnnotations.length > 0 && !selectedAnn && (
             <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums">
                 Tersimpan otomatis di perangkat
               </span>
               <button
                 type="button"
                 onClick={onClearPageAnnotations}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 Hapus Hal {activePage}
@@ -482,7 +482,7 @@ export function InspectorPanel({
             <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
               Bagikan &amp; Cadangkan Anotasi
             </h3>
-            <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-[0.72rem] text-slate-500 dark:text-slate-400 leading-relaxed">
               Semua catatan dan file terakhir tersimpan otomatis di perangkat ({allAnnotationsCount} anotasi). Ekspor ke PNG untuk dibagikan atau JSON untuk cadangan.
             </p>
             <div className="space-y-2 pt-1">
@@ -528,14 +528,14 @@ export function InspectorPanel({
                 <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   Versi Aplikasi
                 </h3>
-                <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                <span className="font-mono text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                   v{appVersionInfo.currentVersion}
                 </span>
               </div>
               <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p
-                    className={`text-[11.5px] font-medium truncate ${
+                    className={`text-[0.72rem] font-medium truncate ${
                       appVersionInfo.hasUpdate
                         ? 'text-blue-700 dark:text-blue-400'
                         : 'text-slate-700 dark:text-slate-300'
@@ -543,7 +543,7 @@ export function InspectorPanel({
                   >
                     {appVersionInfo.statusLabel}
                   </p>
-                  <p className="font-mono text-[10px] text-slate-400 dark:text-slate-500 tabular-nums truncate">
+                  <p className="font-mono text-[0.625rem] text-slate-400 dark:text-slate-500 tabular-nums truncate">
                     Build {appVersionInfo.currentBuildId}
                   </p>
                 </div>
@@ -555,7 +555,7 @@ export function InspectorPanel({
                       : appVersionInfo.onCheckUpdate
                   }
                   disabled={appVersionInfo.isBusy}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[0.6875rem] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${
                     appVersionInfo.hasUpdate
                       ? 'bg-blue-700 hover:bg-blue-800 text-white'
                       : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'

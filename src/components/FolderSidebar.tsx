@@ -80,12 +80,12 @@ export function FolderSidebar({
   }, [activeDoc?.bookmarks, tocQuery]);
 
   return (
-    <aside className="w-[84vw] max-w-[320px] shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-2xl pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <aside className="w-[84vw] max-w-[20rem] shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-2xl pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
       <div className="px-4 pt-3.5 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <h2 className="text-[0.8125rem] font-semibold text-slate-900 dark:text-slate-100 truncate">
               File Tersimpan
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -117,7 +117,7 @@ export function FolderSidebar({
             <button
               type="button"
               onClick={() => setSidebarTab('toc')}
-              className={`py-1.5 px-2 text-[11.5px] font-medium rounded-md transition-colors cursor-pointer ${
+              className={`py-1.5 px-2 text-[0.72rem] font-medium rounded-md transition-colors cursor-pointer ${
                 activeMode === 'toc'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -128,7 +128,7 @@ export function FolderSidebar({
             <button
               type="button"
               onClick={() => setSidebarTab('files')}
-              className={`py-1.5 px-2 text-[11.5px] font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              className={`py-1.5 px-2 text-[0.72rem] font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
                 activeMode === 'files'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -150,7 +150,7 @@ export function FolderSidebar({
                 onChange={(e) => setTocQuery(e.target.value)}
                 placeholder="Cari bab atau halaman..."
                 aria-label="Cari daftar isi PDF"
-                className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full pl-8 pr-3 py-1.5 text-[0.78rem] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
               />
             ) : (
               <input
@@ -159,7 +159,7 @@ export function FolderSidebar({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari nama file..."
                 aria-label="Cari file tersimpan"
-                className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full pl-8 pr-3 py-1.5 text-[0.78rem] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
               />
             )}
           </div>
@@ -181,7 +181,7 @@ export function FolderSidebar({
                   key={tab.id}
                   type="button"
                   onClick={() => setFilter(tab.id)}
-                  className={`py-1 px-1.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap truncate tabular-nums cursor-pointer ${
+                  className={`py-1 px-1.5 text-[0.6875rem] font-medium rounded-md transition-colors whitespace-nowrap truncate tabular-nums cursor-pointer ${
                     active
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -200,7 +200,7 @@ export function FolderSidebar({
         {activeMode === 'toc' ? (
           groupedBookmarks.length === 0 ? (
             <div className="px-3 py-8 text-center">
-              <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">
+              <p className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300">
                 Tidak ada bagian cocok
               </p>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
@@ -210,7 +210,7 @@ export function FolderSidebar({
           ) : (
             groupedBookmarks.map(([group, items]) => (
               <div key={group} className="mb-3">
-                <div className="flex items-center gap-1.5 px-2 mb-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-1.5 px-2 mb-1 text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
                   <Bookmark className="w-3 h-3 shrink-0 text-slate-400" />
                   <span className="truncate">{group}</span>
                 </div>
@@ -229,10 +229,10 @@ export function FolderSidebar({
                             : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                         }`}
                       >
-                        <span className="text-[12px] font-medium truncate leading-snug">
+                        <span className="text-xs font-medium truncate leading-snug">
                           {item.label}
                         </span>
-                        <span className="flex items-center gap-1.5 shrink-0 tabular-nums font-mono text-[10.5px]">
+                        <span className="flex items-center gap-1.5 shrink-0 tabular-nums font-mono text-[0.656rem]">
                           {pinCount > 0 && (
                             <span className="text-blue-700 dark:text-blue-400 font-semibold">
                               {pinCount}●
@@ -251,7 +251,7 @@ export function FolderSidebar({
           )
         ) : files.length === 0 ? (
           <div className="px-3 py-10 text-center">
-            <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">
+            <p className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300">
               Belum ada file dibuka
             </p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 leading-relaxed">
@@ -260,7 +260,7 @@ export function FolderSidebar({
           </div>
         ) : filteredFiles.length === 0 ? (
           <div className="px-3 py-8 text-center">
-            <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">
+            <p className="text-[0.8125rem] font-medium text-slate-600 dark:text-slate-300">
               Tidak ada file cocok
             </p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
@@ -304,10 +304,10 @@ export function FolderSidebar({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="text-[12.5px] font-medium truncate leading-snug">
+                    <div className="text-[0.78rem] font-medium truncate leading-snug">
                       {file.name}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
+                    <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
                       {file.kind === 'pdf' ? `PDF · ${file.pageCount} hal` : 'Foto'}
                       <span className="mx-1" aria-hidden="true">·</span>
                       {formatBytes(file.sizeBytes)}
