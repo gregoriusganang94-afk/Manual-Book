@@ -1,122 +1,78 @@
 {
   "entities": {
-    "UserAccount": {
-      "title": "UserAccount",
-      "description": "Root ownership marker document for an authenticated SkemaMesin user.",
+    "Account": {
+      "title": "Account",
+      "description": "SkemaMesin application user account with salted PBKDF2-SHA256 password hash and role-based access.",
       "type": "object",
       "properties": {
-        "ownerId": {
+        "accountKey": {
           "type": "string",
-          "description": "Firebase Auth UID of the account owner.",
+          "description": "Firestore-safe deterministic key for the account.",
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "createdAt": {
+        "username": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when account record was created."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the last account update."
-        }
-      },
-      "required": ["ownerId", "createdAt", "updatedAt"]
-    },
-    "PrivateUserInfo": {
-      "title": "PrivateUserInfo",
-      "description": "Isolated personally identifiable information (PII) strictly readable and writable by the owner.",
-      "type": "object",
-      "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "description": "Verified Google account email address.",
-          "maxLength": 200
+          "description": "Lowercase unique login username.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._\\-]+$"
         },
         "displayName": {
           "type": "string",
-          "description": "Display name from Google account.",
-          "maxLength": 120
+          "description": "Display name shown inside the app.",
+          "minLength": 1,
+          "maxLength": 80
         },
-        "photoURL": {
+        "role": {
           "type": "string",
-          "description": "Optional profile photo URL from Google account.",
-          "maxLength": 500
+          "description": "Role controlling app access permissions.",
+          "enum": ["admin", "user"]
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the account is allowed to sign in."
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "Salted PBKDF2-SHA256 hash formatted as pbkdf2$<saltHex>$<hashHex>.",
+          "minLength": 104,
+          "maxLength": 128,
+          "pattern": "^pbkdf2\\$[0-9a-f]{32}\\$[0-9a-f]{64}$"
+        },
+        "isDefaultAdmin": {
+          "type": "boolean",
+          "description": "True while the initial bootstrap admin password has not yet been changed."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of creation."
+          "description": "Server timestamp of account creation."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of last profile sync."
+          "description": "Server timestamp of last account modification."
         }
       },
-      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+      "required": [
+        "accountKey",
+        "username",
+        "displayName",
+        "role",
+        "active",
+        "passwordHash",
+        "isDefaultAdmin",
+        "createdAt",
+        "updatedAt"
+      ]
     },
-    "SessionState": {
-      "title": "SessionState",
-      "description": "Last opened document, page number, and sheet rotation synced across devices.",
+    "SharedDocument": {
+      "title": "SharedDocument",
+      "description": "Shared catalog metadata for PDF manuals and wiring diagram images synced across all accounts.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "activeDocId": {
-          "type": "string",
-          "description": "Last opened document identifier (nullable when empty).",
-          "maxLength": 260
-        },
-        "activeDocName": {
-          "type": "string",
-          "description": "Display filename of the last opened document.",
-          "maxLength": 260
-        },
-        "activePage": {
-          "type": "integer",
-          "description": "1-indexed last viewed page number (1..50000)."
-        },
-        "rotation": {
-          "type": "integer",
-          "description": "Rotation angle in degrees.",
-          "enum": [0, 90, 180, 270]
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the last session save."
-        }
-      },
-      "required": ["ownerId", "activeDocId", "activeDocName", "activePage", "rotation", "updatedAt"]
-    },
-    "DocumentRecord": {
-      "title": "DocumentRecord",
-      "description": "Catalog metadata for an opened PDF manual or wiring diagram image.",
-      "type": "object",
-      "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
         "docKey": {
           "type": "string",
           "description": "Firestore-safe deterministic document key.",
@@ -157,16 +113,23 @@
         },
         "hasCloudBlob": {
           "type": "boolean",
-          "description": "True when the binary file was also uploaded to Firebase Storage."
+          "description": "True when the binary file was uploaded to Firebase Storage."
         },
         "storagePath": {
           "type": "string",
           "description": "Optional Firebase Storage path for the uploaded binary.",
           "maxLength": 400
         },
+        "uploadedBy": {
+          "type": "string",
+          "description": "Username that uploaded this file.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._\\-]+$"
+        },
         "lastOpenedAt": {
           "type": "number",
-          "description": "Epoch milliseconds when the document was last opened."
+          "description": "Epoch milliseconds when the document was last opened or added."
         },
         "createdAt": {
           "type": "string",
@@ -180,7 +143,6 @@
         }
       },
       "required": [
-        "ownerId",
         "docKey",
         "docId",
         "name",
@@ -189,23 +151,17 @@
         "sizeBytes",
         "pageCount",
         "hasCloudBlob",
+        "uploadedBy",
         "lastOpenedAt",
         "createdAt",
         "updatedAt"
       ]
     },
-    "AnnotationRecord": {
-      "title": "AnnotationRecord",
-      "description": "Technical annotation (pin, rect, arrow, line, pen) anchored to a document page.",
+    "SharedAnnotation": {
+      "title": "SharedAnnotation",
+      "description": "Shared technical annotation anchored to a document page across all accounts.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
         "annKey": {
           "type": "string",
           "description": "Firestore-safe annotation identifier.",
@@ -283,6 +239,20 @@
           "type": "array",
           "description": "Bounded freehand pen stroke points (max 500 points)."
         },
+        "createdBy": {
+          "type": "string",
+          "description": "Username that created the annotation.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Username that last updated the annotation.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._\\-]+$"
+        },
         "createdAtMs": {
           "type": "number",
           "description": "Client creation epoch milliseconds."
@@ -303,7 +273,6 @@
         }
       },
       "required": [
-        "ownerId",
         "annKey",
         "docId",
         "page",
@@ -312,6 +281,8 @@
         "color",
         "title",
         "note",
+        "createdBy",
+        "updatedBy",
         "createdAtMs",
         "updatedAtMs",
         "createdAt",
@@ -320,35 +291,23 @@
     }
   },
   "firestore": {
-    "/users/{userId}": {
+    "/accounts/{accountKey}": {
       "schema": {
-        "$ref": "#/entities/UserAccount"
+        "$ref": "#/entities/Account"
       },
-      "description": "Root account marker owned exclusively by userId."
+      "description": "SkemaMesin application user accounts (username, salted PBKDF2 hash, role, active state)."
     },
-    "/users/{userId}/private/info": {
+    "/sharedDocuments/{docKey}": {
       "schema": {
-        "$ref": "#/entities/PrivateUserInfo"
+        "$ref": "#/entities/SharedDocument"
       },
-      "description": "Owner-only PII record containing verified email, display name, and avatar URL."
+      "description": "Shared cloud catalog of PDF manuals and wiring diagram images."
     },
-    "/users/{userId}/state/session": {
+    "/sharedAnnotations/{annKey}": {
       "schema": {
-        "$ref": "#/entities/SessionState"
+        "$ref": "#/entities/SharedAnnotation"
       },
-      "description": "Owner-only reading state storing last opened file, page number, and rotation."
-    },
-    "/users/{userId}/documents/{docKey}": {
-      "schema": {
-        "$ref": "#/entities/DocumentRecord"
-      },
-      "description": "Owner-only catalog of opened PDF manuals and wiring diagram images."
-    },
-    "/users/{userId}/annotations/{annKey}": {
-      "schema": {
-        "$ref": "#/entities/AnnotationRecord"
-      },
-      "description": "Owner-only technical annotations synced across devices."
+      "description": "Shared technical annotations synced automatically across all devices and accounts."
     }
   }
 }

@@ -30,6 +30,7 @@ interface InspectorPanelProps {
   docAnnotations: Annotation[];
   selectedAnnotationId: string | null;
   allAnnotationsCount: number;
+  isAdmin?: boolean;
   onSelectAnnotation: (ann: Annotation, jumpTo: boolean) => void;
   onUpdateAnnotation: (id: string, patch: Partial<Annotation>) => void;
   onDeleteAnnotation: (id: string) => void;
@@ -73,6 +74,7 @@ export function InspectorPanel({
   docAnnotations,
   selectedAnnotationId,
   allAnnotationsCount,
+  isAdmin = false,
   onSelectAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
@@ -163,7 +165,7 @@ export function InspectorPanel({
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            Detail &amp; Ekspor
+            {isAdmin ? 'Detail & Ekspor' : 'Info File'}
           </button>
         </div>
         {onClose && (
@@ -345,75 +347,103 @@ export function InspectorPanel({
             )}
           </div>
 
-          {/* Inline Editor for Selected Annotation */}
+          {/* Inline Editor (Admin) or Read-Only View (Member) for Selected Annotation */}
           {selectedAnn && (
             <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  Edit Anotasi · Hal {selectedAnn.page}
+                  {isAdmin ? `Edit Anotasi · Hal ${selectedAnn.page}` : `Detail Anotasi · Hal ${selectedAnn.page}`}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onDeleteAnnotation(selectedAnn.id)}
-                  title="Hapus anotasi ini"
-                  aria-label="Hapus anotasi ini"
-                  className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Hapus
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteAnnotation(selectedAnn.id)}
+                    title="Hapus anotasi ini"
+                    aria-label="Hapus anotasi ini"
+                    className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={selectedAnn.code ?? ''}
-                  onChange={(e) => onUpdateAnnotation(selectedAnn.id, { code: e.target.value })}
-                  placeholder="Kode"
-                  aria-label="Kode komponen"
-                  className="col-span-1 px-2.5 py-1.5 font-mono text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-                <input
-                  type="text"
-                  value={selectedAnn.title}
-                  onChange={(e) => onUpdateAnnotation(selectedAnn.id, { title: e.target.value })}
-                  placeholder="Judul catatan"
-                  aria-label="Judul catatan"
-                  className="col-span-2 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
+              {isAdmin ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={selectedAnn.code ?? ''}
+                      onChange={(e) => onUpdateAnnotation(selectedAnn.id, { code: e.target.value })}
+                      placeholder="Kode"
+                      aria-label="Kode komponen"
+                      className="col-span-1 px-2.5 py-1.5 font-mono text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                    <input
+                      type="text"
+                      value={selectedAnn.title}
+                      onChange={(e) => onUpdateAnnotation(selectedAnn.id, { title: e.target.value })}
+                      placeholder="Judul catatan"
+                      aria-label="Judul catatan"
+                      className="col-span-2 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
 
-              <div className="flex items-center gap-1">
-                {(['info', 'warning', 'danger', 'ok'] as AnnotationCategory[]).map((cat) => {
-                  const meta = CATEGORY_META[cat];
-                  const active = selectedAnn.category === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() =>
-                        onUpdateAnnotation(selectedAnn.id, { category: cat, color: meta.color })
-                      }
-                      className={`flex-1 py-1 text-[0.656rem] font-medium rounded-md border transition-colors cursor-pointer ${
-                        active
-                          ? `${meta.bgLight} ${meta.textLight} ${meta.bgDark} ${meta.textDark} border-current`
-                          : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {cat === 'info' ? 'Info' : cat === 'warning' ? 'Cek' : cat === 'danger' ? 'Bahaya' : 'OK'}
-                    </button>
-                  );
-                })}
-              </div>
+                  <div className="flex items-center gap-1">
+                    {(['info', 'warning', 'danger', 'ok'] as AnnotationCategory[]).map((cat) => {
+                      const meta = CATEGORY_META[cat];
+                      const active = selectedAnn.category === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() =>
+                            onUpdateAnnotation(selectedAnn.id, { category: cat, color: meta.color })
+                          }
+                          className={`flex-1 py-1 text-[0.656rem] font-medium rounded-md border transition-colors cursor-pointer ${
+                            active
+                              ? `${meta.bgLight} ${meta.textLight} ${meta.bgDark} ${meta.textDark} border-current`
+                              : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {cat === 'info' ? 'Info' : cat === 'warning' ? 'Cek' : cat === 'danger' ? 'Bahaya' : 'OK'}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              <textarea
-                value={selectedAnn.note}
-                onChange={(e) => onUpdateAnnotation(selectedAnn.id, { note: e.target.value })}
-                rows={3}
-                placeholder="Tulis keterangan teknis, kode fault, tegangan, atau catatan pengecekan..."
-                aria-label="Isi catatan teknis"
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
+                  <textarea
+                    value={selectedAnn.note}
+                    onChange={(e) => onUpdateAnnotation(selectedAnn.id, { note: e.target.value })}
+                    rows={3}
+                    placeholder="Tulis keterangan teknis, kode fault, tegangan, atau catatan pengecekan..."
+                    aria-label="Isi catatan teknis"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                </>
+              ) : (
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    {selectedAnn.code && (
+                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                        {selectedAnn.code}
+                      </span>
+                    )}
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {selectedAnn.title || 'Catatan tanpa judul'}
+                    </span>
+                  </div>
+                  {selectedAnn.note && (
+                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                      {selectedAnn.note}
+                    </p>
+                  )}
+                  <p className="text-[0.656rem] text-slate-400 dark:text-slate-500">
+                    {CATEGORY_META[selectedAnn.category].label}
+                    {selectedAnn.createdBy ? ` · oleh @${selectedAnn.createdBy}` : ''} · Mode baca
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -421,16 +451,18 @@ export function InspectorPanel({
           {pageAnnotations.length > 0 && !selectedAnn && (
             <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
               <span className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums">
-                Tersimpan otomatis di perangkat
+                Sinkron otomatis ke cloud
               </span>
-              <button
-                type="button"
-                onClick={onClearPageAnnotations}
-                className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                Hapus Hal {activePage}
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={onClearPageAnnotations}
+                  className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Hapus Hal {activePage}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -477,50 +509,52 @@ export function InspectorPanel({
             </div>
           )}
 
-          {/* Export / Import */}
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Bagikan &amp; Cadangkan Anotasi
-            </h3>
-            <p className="text-[0.72rem] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Semua catatan dan file terakhir tersimpan otomatis di perangkat ({allAnnotationsCount} anotasi). Ekspor ke PNG untuk dibagikan atau JSON untuk cadangan.
-            </p>
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={onExportPng}
-                className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Unduh Halaman Beranotasi (PNG)
-              </button>
-              <div className="grid grid-cols-2 gap-2">
+          {/* Export / Import (Admin only) */}
+          {isAdmin && (
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                Bagikan &amp; Cadangkan Anotasi
+              </h3>
+              <p className="text-[0.72rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Semua catatan otomatis tersinkron ke cloud ({allAnnotationsCount} anotasi). Ekspor ke PNG untuk dibagikan atau JSON untuk cadangan.
+              </p>
+              <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  onClick={onExportJson}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                  onClick={onExportPng}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Ekspor JSON
+                  Unduh Halaman Beranotasi (PNG)
                 </button>
-                <button
-                  type="button"
-                  onClick={() => jsonInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Impor JSON
-                </button>
-                <input
-                  ref={jsonInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={handleJsonChange}
-                  className="hidden"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={onExportJson}
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Ekspor JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => jsonInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Impor JSON
+                  </button>
+                  <input
+                    ref={jsonInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleJsonChange}
+                    className="hidden"
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {appVersionInfo && (
             <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">

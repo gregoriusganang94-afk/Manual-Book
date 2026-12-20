@@ -57,6 +57,8 @@ interface DocumentViewportProps {
   isSpacePressed: boolean;
   hasPrevFile: boolean;
   hasNextFile: boolean;
+  canEditExisting?: boolean;
+  canDeleteExisting?: boolean;
   onZoomChange: (zoom: number) => void;
   onPageChange: (page: number) => void;
   onPrevFile: () => void;
@@ -124,6 +126,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       isSpacePressed,
       hasPrevFile,
       hasNextFile,
+      canEditExisting = false,
+      canDeleteExisting = false,
       onZoomChange,
       onPageChange,
       onPrevFile,
@@ -1476,13 +1480,19 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                     </>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={selectedAnn.title}
-                  onChange={(e) => onUpdateAnnotation(selectedAnn.id, { title: e.target.value })}
-                  aria-label="Judul anotasi"
-                  className="w-full mt-1 text-[13.5px] font-semibold text-slate-900 dark:text-slate-50 bg-transparent border-b border-transparent focus:border-blue-500 focus:outline-none"
-                />
+                {canEditExisting ? (
+                  <input
+                    type="text"
+                    value={selectedAnn.title}
+                    onChange={(e) => onUpdateAnnotation(selectedAnn.id, { title: e.target.value })}
+                    aria-label="Judul anotasi"
+                    className="w-full mt-1 text-[13.5px] font-semibold text-slate-900 dark:text-slate-50 bg-transparent border-b border-transparent focus:border-blue-500 focus:outline-none"
+                  />
+                ) : (
+                  <p className="w-full mt-1 text-[13.5px] font-semibold text-slate-900 dark:text-slate-50">
+                    {selectedAnn.title || 'Catatan tanpa judul'}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -1494,46 +1504,72 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
               </button>
             </div>
 
-            <textarea
-              value={selectedAnn.note}
-              onChange={(e) => onUpdateAnnotation(selectedAnn.id, { note: e.target.value })}
-              rows={3}
-              placeholder="Tambahkan keterangan komponen, tegangan, atau catatan pengecekan..."
-              aria-label="Keterangan anotasi"
-              className="w-full mt-2 px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-700 dark:text-slate-200 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-            />
+            {canEditExisting ? (
+              <>
+                <textarea
+                  value={selectedAnn.note}
+                  onChange={(e) => onUpdateAnnotation(selectedAnn.id, { note: e.target.value })}
+                  rows={3}
+                  placeholder="Tambahkan keterangan komponen, tegangan, atau catatan pengecekan..."
+                  aria-label="Keterangan anotasi"
+                  className="w-full mt-2 px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-700 dark:text-slate-200 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
 
-            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-1">
-                {(['info', 'warning', 'danger', 'ok'] as AnnotationCategory[]).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    title={CATEGORY_META[cat].label}
-                    onClick={() =>
-                      onUpdateAnnotation(selectedAnn.id, {
-                        category: cat,
-                        color: CATEGORY_META[cat].color,
-                      })
-                    }
-                    className={`w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
-                      selectedAnn.category === cat
-                        ? 'scale-110 border-slate-900 dark:border-white'
-                        : 'border-transparent opacity-70 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: CATEGORY_META[cat].color }}
-                  />
-                ))}
+                <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-1">
+                    {(['info', 'warning', 'danger', 'ok'] as AnnotationCategory[]).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        title={CATEGORY_META[cat].label}
+                        onClick={() =>
+                          onUpdateAnnotation(selectedAnn.id, {
+                            category: cat,
+                            color: CATEGORY_META[cat].color,
+                          })
+                        }
+                        className={`w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
+                          selectedAnn.category === cat
+                            ? 'scale-110 border-slate-900 dark:border-white'
+                            : 'border-transparent opacity-70 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: CATEGORY_META[cat].color }}
+                      />
+                    ))}
+                  </div>
+                  {canDeleteExisting ? (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteAnnotation(selectedAnn.id)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Hapus
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectAnnotation(null)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Selesai
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="mt-2 space-y-1.5">
+                {selectedAnn.note && (
+                  <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                    {selectedAnn.note}
+                  </p>
+                )}
+                <p className="text-[10.5px] text-slate-400 dark:text-slate-500 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                  {selectedAnn.createdBy ? `Ditambahkan oleh @${selectedAnn.createdBy} · ` : ''}
+                  Mode baca
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onDeleteAnnotation(selectedAnn.id)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
-              >
-                <Trash2 className="w-3 h-3" />
-                Hapus
-              </button>
-            </div>
+            )}
           </div>
         )}
 

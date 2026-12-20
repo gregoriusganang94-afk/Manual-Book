@@ -23,6 +23,8 @@ export interface Annotation {
   note: string;
   createdAt: number;
   updatedAt: number;
+  createdBy?: string;
+  updatedBy?: string;
   // Geometry normalized 0..1 relative to unrotated sheet dimensions
   x?: number; // pin anchor or rect left
   y?: number; // pin anchor or rect top

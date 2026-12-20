@@ -22,6 +22,7 @@ interface FolderSidebarProps {
   annotationCountByPage: Record<number, number>;
   cloudDocs?: CloudDocumentMeta[];
   downloadingDocId?: string | null;
+  isAdmin?: boolean;
   onSelectDoc: (docId: string) => void;
   onRemoveDoc: (docId: string) => void;
   onDownloadCloudDoc?: (meta: CloudDocumentMeta) => void;
@@ -38,6 +39,7 @@ export function FolderSidebar({
   annotationCountByPage,
   cloudDocs = [],
   downloadingDocId = null,
+  isAdmin = false,
   onSelectDoc,
   onRemoveDoc,
   onDownloadCloudDoc,
@@ -276,7 +278,7 @@ export function FolderSidebar({
               Belum ada file dibuka
             </p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 leading-relaxed">
-              Tekan tombol <strong>Open File</strong> di bawah untuk membuka PDF atau foto. File terakhir otomatis tersimpan di perangkat dan disinkronkan saat login cloud.
+              Tekan tombol <strong>Open File</strong> di bawah untuk membuka PDF atau foto baru. Data file tersimpan otomatis di perangkat dan disinkronkan ke cloud.
             </p>
           </div>
         ) : filteredFiles.length === 0 && cloudOnlyDocs.length === 0 ? (
@@ -344,15 +346,17 @@ export function FolderSidebar({
                   </div>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onRemoveDoc(file.id)}
-                  title={`Hapus ${file.name} dari daftar`}
-                  aria-label={`Hapus ${file.name}`}
-                  className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-white/70 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveDoc(file.id)}
+                    title={`Hapus ${file.name} dari daftar`}
+                    aria-label={`Hapus ${file.name}`}
+                    className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-white/70 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             );
           })

@@ -26,6 +26,7 @@ interface CanvasToolbarProps {
   isFocusMode: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  isAdmin?: boolean;
   onSelectTool: (tool: AnnotationTool) => void;
   onSelectCategory: (cat: AnnotationCategory) => void;
   onUndo: () => void;
@@ -57,6 +58,7 @@ export function CanvasToolbar({
   isFocusMode,
   canUndo,
   canRedo,
+  isAdmin = false,
   onSelectTool,
   onSelectCategory,
   onUndo,
@@ -110,26 +112,30 @@ export function CanvasToolbar({
       {/* Row 2: Undo/Redo/Eye + color dots + Rotate/Mini View/Export/Focus */}
       <div className="h-12 px-1.5 min-[400px]:px-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-1 bg-slate-50/70 dark:bg-[#10151f]/70">
         <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            title="Urungkan"
-            aria-label="Urungkan"
-            className="w-8 min-[400px]:w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <Undo2 className="w-[18px] h-[18px]" strokeWidth={2.1} />
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            title="Ulangi"
-            aria-label="Ulangi"
-            className="w-8 min-[400px]:w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <Redo2 className="w-[18px] h-[18px]" strokeWidth={2.1} />
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                title="Urungkan"
+                aria-label="Urungkan"
+                className="w-8 min-[400px]:w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <Undo2 className="w-[18px] h-[18px]" strokeWidth={2.1} />
+              </button>
+              <button
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                title="Ulangi"
+                aria-label="Ulangi"
+                className="w-8 min-[400px]:w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <Redo2 className="w-[18px] h-[18px]" strokeWidth={2.1} />
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={onToggleAnnotations}
@@ -205,15 +211,17 @@ export function CanvasToolbar({
           >
             <Map className="w-[18px] h-[18px]" strokeWidth={2.1} />
           </button>
-          <button
-            type="button"
-            onClick={onExportPng}
-            title="Unduh PNG beranotasi"
-            aria-label="Unduh PNG beranotasi"
-            className="w-8 min-[400px]:w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <Download className="w-[18px] h-[18px]" strokeWidth={2.1} />
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onExportPng}
+              title="Unduh PNG beranotasi"
+              aria-label="Unduh PNG beranotasi"
+              className="w-8 min-[400px]:w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <Download className="w-[18px] h-[18px]" strokeWidth={2.1} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleFocusMode}

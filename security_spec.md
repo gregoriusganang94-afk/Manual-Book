@@ -1,23 +1,34 @@
-# SkemaMesin Security Specification (`firestore.rules`)
+# Security Specification — SkemaMesin v2.0.0
 
-## 1. Data Invariants
-1. **Strict Ownership**: Every document under `/users/{userId}` and its subcollections (`/private/info`, `/state/session`, `/documents/{docKey}`, `/annotations/{annKey}`) belongs strictly to `userId` where `request.auth.uid == userId` and `request.auth.token.email_verified == true`.
-2. **Master Gate**: Subcollection single-document writes (`create`, `update`, `delete`) and reads (`get`) require the parent `/users/{userId}` document to exist.
-3. **PII Isolation**: User email, display name, and photo URL live exclusively in `/users/{userId}/private/info` and cannot be read by any other user.
-4. **Immutable Ownership & Timestamps**: `ownerId`, `createdAt`, `docKey`/`annKey`, `docId`, and `createdAtMs` cannot be altered on update. `createdAt` and `updatedAt` must equal `request.time`.
-5. **Bounded Payloads & Safe IDs**: All document IDs match `^[a-zA-Z0-9_\-]+$` (`1..128` chars), all strings enforce explicit `size()` ceilings, coordinates are constrained to `[0, 1]`, and `points` arrays are capped at `500` items with first-element type verification.
-6. **No Blanket List Access**: All `allow list` rules explicitly enforce `resource.data.ownerId == request.auth.uid` on the server side.
+## Architecture Context
+SkemaMesin v2.0.0 replaces Google Sign-In popup auth (which failed on distributed domains with `auth/unauthorized-domain`) with a shared cloud workspace auto-connected to Firestore plus an in-app username/password login screen (`admin` / `user` roles).
 
-## 2. The "Dirty Dozen" Malicious Payloads
-1. **Unauthenticated read** of `/users/u1/private/info` -> `PERMISSION_DENIED`.
-2. **Cross-user read** of `/users/u2/annotations/ann-1` while signed in as `u1` -> `PERMISSION_DENIED`.
-3. **Unverified email write** (`email_verified: false`) to `/users/u1/documents/doc_1` -> `PERMISSION_DENIED`.
-4. **Identity spoofing** creating `/users/u1/annotations/ann-1` with `ownerId: "u2"` -> `PERMISSION_DENIED`.
-5. **Shadow / ghost field injection** adding `isAdmin: true` to `/users/u1/private/info` -> `PERMISSION_DENIED`.
-6. **Client-forged timestamp** setting `createdAt` to a historical timestamp instead of `request.time` -> `PERMISSION_DENIED`.
-7. **Orphaned subcollection create** writing `/users/u1/documents/doc_1` when `/users/u1` does not exist -> `PERMISSION_DENIED`.
-8. **ID poisoning** creating `/users/u1/documents/<150-char-junk>` -> `PERMISSION_DENIED`.
-9. **Immutable ownerId hijack** updating `ownerId` on `/users/u1/documents/doc_1` -> `PERMISSION_DENIED`.
-10. **Value poisoning** updating `color` on `/users/u1/annotations/ann-1` to `"not-a-hex"` or a 10KB string -> `PERMISSION_DENIED`.
-11. **Unbounded pen stroke array** sending `points` with `501` entries -> `PERMISSION_DENIED`.
-12. **Blanket cross-user list query** listing `/users/u2/documents` without owner scope -> `PERMISSION_DENIED`.
+Because Google Sign-In is disabled at the user's request and no Firebase Admin SDK is available on Starter Tier projects, Firestore rules cannot cryptographically verify which in-app username sent a request. Therefore, security relies on:
+1. Strong salted **PBKDF2-SHA256 (100,000 iterations)** password hashes — plaintext passwords are never stored in Firestore, `localStorage`, or client source.
+2. Strict schema validation, regex guards, size caps, immutable key fields, server timestamps (`request.time`), and action-based `affectedKeys().hasOnly(...)` in `firestore.rules`.
+3. UI-layer and service-layer RBAC enforcement separating `admin` and `user` capabilities, plus in-memory-only session state (no credential/token persistence in `localStorage`).
+4. Explicit user guidance to change the initial `admin` password immediately and to adopt server-verified auth if confidential data is ever stored.
+
+## Data Invariants
+1. Every document ID (`accountKey`, `docKey`, `annKey`) must match `^[a-zA-Z0-9_\-]+$` with length `1..128`.
+2. Every `Account` requires a valid lowercase `username` (`^[a-z0-9._\-]+$`, `3..32`), `role` in `['admin', 'user']`, boolean `active`, and a PBKDF2-SHA256 hash matching `^pbkdf2\$[0-9a-f]{32}\$[0-9a-f]{64}$`.
+3. `accountKey`, `username`, and `createdAt` on `/accounts/{accountKey}` are immutable after creation.
+4. `docKey`, `docId`, `uploadedBy`, and `createdAt` on `/sharedDocuments/{docKey}` are immutable after creation.
+5. `annKey`, `docId`, `createdBy`, `createdAtMs`, and `createdAt` on `/sharedAnnotations/{annKey}` are immutable after creation.
+6. All `createdAt` and `updatedAt` fields must equal `request.time` on create/update respectively.
+7. Freehand pen `points` arrays are capped at `500` points with normalized `0..1` coordinates.
+8. Non-required/shadow fields are rejected on both create (`hasOnly`) and update (`affectedKeys().hasOnly`).
+
+## Adversarial Payloads ("Dirty Dozen")
+1. **Plaintext Password Storage**: `passwordHash: "admin"` -> rejected by regex `^pbkdf2\$[0-9a-f]{32}\$[0-9a-f]{64}$`.
+2. **Invalid Role Escalation Value**: `role: "superadmin"` -> rejected by enum allowlist `['admin', 'user']`.
+3. **Shadow Field Injection on Account**: adding `isRoot: true` -> rejected by `hasOnly`.
+4. **Account Username Mutation**: updating `username` after create -> rejected by `affectedKeys().hasOnly` + immutability check.
+5. **Poisoned Document ID**: `/sharedDocuments/bad.id:with spaces` -> rejected by `isValidId`.
+6. **Oversized Document Filename**: `name` > 260 chars -> rejected by `.size() <= 260`.
+7. **Base64 Blob in Document Record**: adding `base64Data: "..."` -> rejected by `hasOnly`.
+8. **Forged Timestamp**: `createdAt: Timestamp(2020)` -> rejected by `incoming().createdAt == request.time`.
+9. **Oversized Annotation Points Array**: `points` length 501 -> rejected by `.size() <= 500`.
+10. **Out-of-Bounds Coordinate**: `x: 1.5` or `y: -0.2` -> rejected by `>= 0 && <= 1`.
+11. **Invalid Annotation Color**: `color: "red"` -> rejected by `^#[0-9a-fA-F]{6}$`.
+12. **Unrecognized Collection Write**: writing `/secrets/data` -> rejected by default-deny catch-all.
