@@ -80,7 +80,7 @@ export function FolderSidebar({
   }, [activeDoc?.bookmarks, tocQuery]);
 
   return (
-    <aside className="w-[310px] max-w-[85%] shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl pl-[env(safe-area-inset-left)]">
+    <aside className="w-[84vw] max-w-[320px] shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-2xl pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
       <div className="px-4 pt-3.5 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div className="flex items-start justify-between gap-2">

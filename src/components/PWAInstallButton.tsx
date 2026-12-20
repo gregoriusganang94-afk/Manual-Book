@@ -17,7 +17,7 @@ export function PWAInstallButton() {
         onClick={install}
         title="Install aplikasi ke layar utama"
         aria-label="Install aplikasi"
-        className="w-9 h-9 rounded-lg flex items-center justify-center text-blue-700 dark:text-blue-300 bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shrink-0 cursor-pointer"
+        className="w-9 h-9 rounded-xl flex items-center justify-center text-blue-700 dark:text-blue-300 bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shrink-0 cursor-pointer"
       >
         <Download className="w-4 h-4" />
       </button>
@@ -32,7 +32,7 @@ export function PWAInstallButton() {
           onClick={() => setShowIOSGuide(true)}
           title="Cara install di iPhone"
           aria-label="Cara install di iPhone"
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-blue-700 dark:text-blue-300 bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shrink-0 cursor-pointer"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-blue-700 dark:text-blue-300 bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shrink-0 cursor-pointer"
         >
           <Download className="w-4 h-4" />
         </button>

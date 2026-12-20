@@ -788,7 +788,7 @@ export default function App() {
 
   return (
     <div
-      className="phone-shell-678 bg-[#F4F5F7] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 overscroll-none"
+      className="fixed inset-0 w-full h-full flex flex-col overflow-hidden bg-[#F4F5F7] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 overscroll-none"
       onDragEnter={(e) => {
         e.preventDefault();
         dragCounterRef.current += 1;
@@ -834,7 +834,7 @@ export default function App() {
         onOpenFile={() => fileInputRef.current?.click()}
       />
 
-      {/* Main workspace (static 6.78-inch portrait phone shell with slide-over drawers) */}
+      {/* Main workspace (full-bleed edge-to-edge layout with slide-over drawers) */}
       <div className="relative flex-1 flex min-h-0 overflow-hidden">
         {/* Drawer backdrop */}
         {(showLeftSidebar || showRightPanel) && (
@@ -874,30 +874,32 @@ export default function App() {
         </div>
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-          <CanvasToolbar
-            activeTool={activeTool}
-            activeCategory={activeCategory}
-            showAnnotations={showAnnotations}
-            showMinimap={showMinimap}
-            isFocusMode={isFocusMode}
-            canUndo={historyPast.length > 0}
-            canRedo={historyFuture.length > 0}
-            onSelectTool={setActiveTool}
-            onSelectCategory={setActiveCategory}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            onToggleAnnotations={() => setShowAnnotations((v) => !v)}
-            onRotate={() => setRotation((r) => (r + 90) % 360)}
-            onToggleMinimap={() => setShowMinimap((v) => !v)}
-            onToggleFocusMode={handleToggleFocusMode}
-            onExportPng={handleExportPng}
-            onOpenAutoAnnotate={() => setShowAutoAnnotate(true)}
-          />
+          {activeDoc && (
+            <CanvasToolbar
+              activeTool={activeTool}
+              activeCategory={activeCategory}
+              showAnnotations={showAnnotations}
+              showMinimap={showMinimap}
+              isFocusMode={isFocusMode}
+              canUndo={historyPast.length > 0}
+              canRedo={historyFuture.length > 0}
+              onSelectTool={setActiveTool}
+              onSelectCategory={setActiveCategory}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onToggleAnnotations={() => setShowAnnotations((v) => !v)}
+              onRotate={() => setRotation((r) => (r + 90) % 360)}
+              onToggleMinimap={() => setShowMinimap((v) => !v)}
+              onToggleFocusMode={handleToggleFocusMode}
+              onExportPng={handleExportPng}
+              onOpenAutoAnnotate={() => setShowAutoAnnotate(true)}
+            />
+          )}
 
           {isRestoringFile ? (
             <div className="flex-1 drafting-surface flex items-center justify-center p-6">
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm text-xs font-medium text-slate-700 dark:text-slate-200">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-700 dark:text-blue-400" />
+              <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 shadow-sm text-xs font-medium text-slate-700 dark:text-slate-200">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-700 dark:text-blue-400" />
                 <span>Memulihkan file terakhir...</span>
               </div>
             </div>
@@ -1001,7 +1003,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="absolute bottom-[calc(7rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium shadow-lg pointer-events-none whitespace-nowrap max-w-[calc(100%-24px)] truncate"
+          className="fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium shadow-xl pointer-events-none whitespace-nowrap max-w-[calc(100vw-24px)] truncate"
         >
           {toast}
         </div>
@@ -1022,7 +1024,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="absolute top-[calc(62px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 pl-3 pr-2 py-2 rounded-xl bg-slate-900 dark:bg-blue-700 text-white shadow-xl border border-slate-700/80 dark:border-blue-500/60 max-w-[calc(100%-20px)]"
+          className="fixed top-[calc(64px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 pl-3 pr-2 py-2 rounded-2xl bg-slate-900 dark:bg-blue-700 text-white shadow-xl border border-slate-700/80 dark:border-blue-500/60 max-w-[calc(100vw-24px)]"
         >
           <ArrowUpCircle className="w-4 h-4 text-blue-400 dark:text-blue-100 shrink-0" />
           <span className="text-xs font-medium whitespace-nowrap truncate">

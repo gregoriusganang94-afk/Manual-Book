@@ -1033,25 +1033,31 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
 
     if (!activeDoc) {
       return (
-        <div className="flex-1 drafting-surface flex items-center justify-center p-6">
-          <div className="w-full max-w-[300px] text-center">
-            <div className="w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center mx-auto mb-4 shadow-xs">
-              <FileUp className="w-6 h-6 text-blue-700 dark:text-blue-400" />
+        <div className="flex-1 drafting-surface flex items-center justify-center p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="w-full max-w-[360px] rounded-3xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-800 shadow-[0_12px_36px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)] px-6 py-8 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-900/70 flex items-center justify-center mx-auto mb-5">
+              <FileUp className="w-7 h-7 text-blue-700 dark:text-blue-400" />
             </div>
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">
-              Belum Ada File Dibuka
+            <h3 className="text-[17px] font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              Buka Wiring Diagram atau Manual
             </h3>
-            <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-              Tekan Open File untuk membuka PDF atau foto wiring diagram maupun manual book mesin. File terakhir yang dibuka akan tersimpan otomatis saat keluar dari aplikasi.
+            <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+              Pilih file PDF atau foto skema mesin dari perangkat Anda untuk mulai membaca, zoom, dan memberi anotasi.
             </p>
             <button
               type="button"
               onClick={onOpenFile}
-              className="mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-[13px] font-semibold transition-colors cursor-pointer"
+              className="mt-6 w-full h-11 inline-flex items-center justify-center gap-2 px-6 rounded-xl bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
             >
               <FileUp className="w-4 h-4" />
               Open File
             </button>
+            <p className="mt-4 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              PDF multi-halaman &middot; JPG &middot; PNG &middot; WEBP
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400/90 dark:text-slate-500/90">
+              File terakhir otomatis tersimpan di HP Anda.
+            </p>
           </div>
         </div>
       );
@@ -1580,8 +1586,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
               ? { left: zoomBarPos.x, top: zoomBarPos.y }
               : undefined
           }
-          className={`absolute z-20 flex items-center gap-0.5 pl-0.5 pr-1 py-1 rounded-xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md ${
-            zoomBarPos ? '' : 'bottom-[calc(3.6rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2'
+          className={`absolute z-20 flex items-center gap-0.5 pl-1 pr-1.5 py-1 rounded-2xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-700/90 shadow-lg backdrop-blur-xs ${
+            zoomBarPos ? '' : 'bottom-[calc(3.8rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2'
           }`}
         >
           <div
@@ -1646,7 +1652,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         {/* Bottom-center Navigation Capsule (File Prev/Next + PDF Pages) */}
         <div
           data-ui-overlay="true"
-          className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-sm text-xs text-slate-700 dark:text-slate-200 z-20"
+          className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-1 px-2.5 py-1 rounded-2xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200/90 dark:border-slate-700/90 shadow-md backdrop-blur-xs text-xs text-slate-700 dark:text-slate-200 z-20"
         >
           <button
             type="button"

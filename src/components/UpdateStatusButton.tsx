@@ -137,7 +137,7 @@ export function UpdateStatusButton({
         title={`Cek update (v${currentVersion})`}
         aria-label={`Cek update aplikasi, versi saat ini ${currentVersion}`}
         aria-expanded={open}
-        className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+        className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
           hasUpdate
             ? 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60'
             : open
@@ -145,7 +145,7 @@ export function UpdateStatusButton({
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
         }`}
       >
-        <RefreshCw className={`w-4 h-4 ${isBusy ? 'animate-spin' : ''}`} />
+        <RefreshCw className={`w-[17px] h-[17px] ${isBusy ? 'animate-spin' : ''}`} />
         {hasUpdate && (
           <span
             aria-hidden="true"
@@ -158,7 +158,7 @@ export function UpdateStatusButton({
         <div
           role="dialog"
           aria-label="Status versi dan pembaruan aplikasi"
-          className="absolute top-[calc(100%+6px)] -right-[132px] w-[308px] max-w-[calc(min(100vw,412px)-20px)] rounded-xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3.5 space-y-3"
+          className="fixed top-[calc(64px+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 w-[calc(100vw-24px)] max-w-[360px] rounded-2xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 shadow-2xl z-50 p-4 space-y-3"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2">

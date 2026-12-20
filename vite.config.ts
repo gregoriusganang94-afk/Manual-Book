@@ -60,7 +60,7 @@ export default defineConfig(() => {
           short_name: 'SkemaMesin',
           description:
             'Penampil interaktif file PDF dan foto wiring diagram serta manual book mesin dengan fitur zoom halus, anotasi langsung, dan simpan file terakhir otomatis.',
-          theme_color: '#1D4ED8',
+          theme_color: '#FFFFFF',
           background_color: '#F4F5F7',
           display: 'standalone',
           display_override: ['standalone', 'minimal-ui'],

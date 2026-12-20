@@ -139,7 +139,7 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="w-[324px] max-w-[88%] shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+    <aside className="w-[86vw] max-w-[336px] shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-2xl pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Top tab switch + close button */}
       <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
         <div className="flex-1 grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
