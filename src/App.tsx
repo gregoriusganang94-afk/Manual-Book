@@ -483,13 +483,21 @@ export default function App() {
         setCloudSyncNote(null);
         if (notify) showToast('Sinkronisasi cloud selesai');
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
         if (isQuotaExceededError(err)) {
           setCloudSyncNote('Kuota harian cloud tercapai');
+          if (notify) showToast('Kuota harian cloud tercapai');
+        } else if (msg.toLowerCase().includes('permission') || msg.includes('PERMISSION_DENIED')) {
+          setCloudSyncNote('Izin akses cloud ditolak');
+          if (notify) showToast('Izin akses cloud ditolak');
+        } else if (!navigator.onLine || msg.toLowerCase().includes('offline')) {
+          setCloudSyncNote('Menunggu koneksi internet');
+          if (notify) showToast('Mode offline: menunggu internet');
         } else {
           setCloudSyncNote('Gagal terhubung ke cloud');
+          if (notify) showToast('Gagal menyinkronkan ke cloud');
         }
         setCloudSyncStatus('error');
-        if (notify) showToast('Gagal menyinkronkan ke cloud');
       }
     },
     [showToast]

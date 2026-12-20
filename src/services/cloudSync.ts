@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -115,6 +116,25 @@ function sanitizePoints(points?: NormalizedPoint[]): NormalizedPoint[] | undefin
 
 function sanitizeColor(color: string): string {
   return HEX_COLOR_RE.test(color) ? color : '#1D4ED8';
+}
+
+function sanitizeShape(shape: unknown): Annotation['shape'] {
+  return shape === 'pin' ||
+    shape === 'rect' ||
+    shape === 'arrow' ||
+    shape === 'line' ||
+    shape === 'pen'
+    ? shape
+    : 'pin';
+}
+
+function sanitizeCategory(category: unknown): Annotation['category'] {
+  return category === 'info' ||
+    category === 'warning' ||
+    category === 'danger' ||
+    category === 'ok'
+    ? category
+    : 'info';
 }
 
 const knownDocKeys = new Set<string>();
@@ -223,7 +243,11 @@ export async function deleteDocumentFromCloud(
 export async function loadCloudDocuments(): Promise<CloudDocumentMeta[]> {
   const path = 'sharedDocuments';
   try {
-    const q = query(collection(db, 'sharedDocuments'), limit(200));
+    const q = query(
+      collection(db, 'sharedDocuments'),
+      where('kind', 'in', ['pdf', 'image']),
+      limit(200)
+    );
     const snap = await getDocs(q);
     const items: CloudDocumentMeta[] = [];
     snap.forEach((docSnap) => {
@@ -242,7 +266,11 @@ export function subscribeCloudDocuments(
   onError: (error: unknown) => void
 ): Unsubscribe {
   const path = 'sharedDocuments';
-  const q = query(collection(db, 'sharedDocuments'), limit(200));
+  const q = query(
+    collection(db, 'sharedDocuments'),
+    where('kind', 'in', ['pdf', 'image']),
+    limit(200)
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -317,8 +345,8 @@ export async function createAnnotationInCloud(
     annKey,
     docId: ann.docId.slice(0, MAX_DOC_ID),
     page: clampPage(ann.page),
-    shape: ann.shape,
-    category: ann.category,
+    shape: sanitizeShape(ann.shape),
+    category: sanitizeCategory(ann.category),
     color: sanitizeColor(ann.color),
     title: (ann.title ?? '').slice(0, MAX_TITLE),
     note: (ann.note ?? '').slice(0, MAX_NOTE),
@@ -372,7 +400,7 @@ export async function updateAnnotationInCloud(
       const patch: Record<string, unknown> = {
         title: (ann.title ?? '').slice(0, MAX_TITLE),
         note: (ann.note ?? '').slice(0, MAX_NOTE),
-        category: ann.category,
+        category: sanitizeCategory(ann.category),
         color: sanitizeColor(ann.color),
         updatedBy: updater,
         updatedAtMs: Math.max(0, Math.round(ann.updatedAt || Date.now())),
@@ -419,7 +447,11 @@ export async function deleteAnnotationFromCloud(
 export async function loadCloudAnnotations(): Promise<Annotation[]> {
   const path = 'sharedAnnotations';
   try {
-    const q = query(collection(db, 'sharedAnnotations'), limit(500));
+    const q = query(
+      collection(db, 'sharedAnnotations'),
+      where('shape', 'in', ['pin', 'rect', 'arrow', 'line', 'pen']),
+      limit(500)
+    );
     const snap = await getDocs(q);
     const items: Annotation[] = [];
     snap.forEach((docSnap) => {
@@ -437,7 +469,11 @@ export function subscribeCloudAnnotations(
   onError: (error: unknown) => void
 ): Unsubscribe {
   const path = 'sharedAnnotations';
-  const q = query(collection(db, 'sharedAnnotations'), limit(500));
+  const q = query(
+    collection(db, 'sharedAnnotations'),
+    where('shape', 'in', ['pin', 'rect', 'arrow', 'line', 'pen']),
+    limit(500)
+  );
   return onSnapshot(
     q,
     (snap) => {

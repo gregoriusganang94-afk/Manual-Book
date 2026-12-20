@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -239,7 +240,11 @@ export async function signInWithCredentials(
 export async function listAccounts(): Promise<AppAccount[]> {
   const path = 'accounts';
   try {
-    const q = query(collection(db, 'accounts'), limit(200));
+    const q = query(
+      collection(db, 'accounts'),
+      where('role', 'in', ['admin', 'user']),
+      limit(200)
+    );
     const snap = await getDocs(q);
     const items: AppAccount[] = [];
     snap.forEach((docSnap) => {
@@ -260,7 +265,11 @@ export function subscribeAccounts(
   onError: (err: unknown) => void
 ): Unsubscribe {
   const path = 'accounts';
-  const q = query(collection(db, 'accounts'), limit(200));
+  const q = query(
+    collection(db, 'accounts'),
+    where('role', 'in', ['admin', 'user']),
+    limit(200)
+  );
   return onSnapshot(
     q,
     (snap) => {

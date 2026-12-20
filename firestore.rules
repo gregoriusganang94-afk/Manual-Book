@@ -152,12 +152,12 @@ service cloud.firestore {
     }
 
     // ---------- Shared Cloud Workspace Rules ----------
-    // Note: Google Sign-In was intentionally removed per user request for
-    // domain-independent distribution; all writes are strictly schema-, type-,
-    // boundary-, timestamp-, and action-validated.
+    // List rules enforce concrete enum `in` query predicates + bounded limit
+    // so Firestore's query planner can prove every returned doc satisfies the rule.
     match /accounts/{accountKey} {
       allow get: if isValidId(accountKey);
-      allow list: if existing().accountKey is string && isValidUsername(existing().username);
+      allow list: if existing().role in ['admin', 'user']
+        && request.query.limit <= 200;
 
       allow create: if isValidId(accountKey)
         && isValidAccount(incoming(), accountKey)
@@ -191,7 +191,8 @@ service cloud.firestore {
 
     match /sharedDocuments/{docKey} {
       allow get: if isValidId(docKey);
-      allow list: if existing().docKey is string && existing().docId is string;
+      allow list: if existing().kind in ['pdf', 'image']
+        && request.query.limit <= 200;
 
       allow create: if isValidId(docKey)
         && isValidSharedDocument(incoming(), docKey)
@@ -221,7 +222,8 @@ service cloud.firestore {
 
     match /sharedAnnotations/{annKey} {
       allow get: if isValidId(annKey);
-      allow list: if existing().annKey is string && existing().docId is string;
+      allow list: if existing().shape in ['pin', 'rect', 'arrow', 'line', 'pen']
+        && request.query.limit <= 500;
 
       allow create: if isValidId(annKey)
         && isValidSharedAnnotation(incoming(), annKey)
