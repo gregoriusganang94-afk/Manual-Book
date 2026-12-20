@@ -17,7 +17,7 @@ export interface AppVersionInfo {
 }
 
 const CURRENT_VERSION: string =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.6.0';
 const CURRENT_BUILD_ID: string =
   typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'local';
 const CURRENT_BUILT_AT: string =

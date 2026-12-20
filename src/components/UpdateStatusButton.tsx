@@ -158,7 +158,7 @@ export function UpdateStatusButton({
         <div
           role="dialog"
           aria-label="Status versi dan pembaruan aplikasi"
-          className="fixed top-[60px] right-2.5 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-[calc(100vw-20px)] max-w-[308px] rounded-xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3.5 space-y-3"
+          className="absolute top-[calc(100%+6px)] -right-[132px] w-[308px] max-w-[calc(min(100vw,412px)-20px)] rounded-xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 shadow-xl z-50 p-3.5 space-y-3"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2">

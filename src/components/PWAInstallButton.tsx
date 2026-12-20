@@ -15,11 +15,11 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={install}
-        title="Pasang SkemaMesin ke layar utama"
-        className="inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        title="Install aplikasi ke layar utama"
+        aria-label="Install aplikasi"
+        className="w-9 h-9 rounded-lg flex items-center justify-center text-blue-700 dark:text-blue-300 bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shrink-0 cursor-pointer"
       >
         <Download className="w-4 h-4" />
-        <span className="hidden sm:inline">Install App</span>
       </button>
     );
   }
@@ -30,16 +30,16 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          title="Cara memasang di iPhone atau iPad"
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title="Cara install di iPhone"
+          aria-label="Cara install di iPhone"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-blue-700 dark:text-blue-300 bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shrink-0 cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          <span className="hidden sm:inline">Install App</span>
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <div className="w-full max-w-sm rounded-xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 p-5 shadow-xl">
+          <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <div className="w-full max-w-[340px] rounded-xl bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 p-5 shadow-xl">
               <div className="flex items-start justify-between gap-3">
                 <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">
                   Install di iPhone / iPad

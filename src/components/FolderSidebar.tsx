@@ -3,42 +3,36 @@ import {
   Search,
   FileText,
   Image as ImageIcon,
-  Folder,
-  FolderOpen,
-  RotateCcw,
-  Upload,
+  FileUp,
   Bookmark,
   PanelLeftClose,
+  Trash2,
 } from 'lucide-react';
 import { DocFile, FileFilter, formatBytes } from '../types/doc';
 
 interface FolderSidebarProps {
-  folderName: string;
   files: DocFile[];
   activeDoc: DocFile | null;
   activePage: number;
   annotationCountByDoc: Record<string, number>;
   annotationCountByPage: Record<number, number>;
-  isSampleFolder: boolean;
   onSelectDoc: (docId: string) => void;
+  onRemoveDoc: (docId: string) => void;
   onJumpToPage: (page: number) => void;
-  onOpenFolder: () => void;
-  onResetSample: () => void;
+  onOpenFile: () => void;
   onClose?: () => void;
 }
 
 export function FolderSidebar({
-  folderName,
   files,
   activeDoc,
   activePage,
   annotationCountByDoc,
   annotationCountByPage,
-  isSampleFolder,
   onSelectDoc,
+  onRemoveDoc,
   onJumpToPage,
-  onOpenFolder,
-  onResetSample,
+  onOpenFile,
   onClose,
 }: FolderSidebarProps) {
   const hasBookmarks = Boolean(activeDoc?.bookmarks && activeDoc.bookmarks.length > 0);
@@ -55,24 +49,13 @@ export function FolderSidebar({
     return { all: files.length, pdf, image };
   }, [files]);
 
-  const groupedFiles = useMemo(() => {
+  const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = files.filter((f) => {
+    return files.filter((f) => {
       if (filter !== 'all' && f.kind !== filter) return false;
-      if (q && !f.name.toLowerCase().includes(q) && !f.subfolder.toLowerCase().includes(q)) {
-        return false;
-      }
+      if (q && !f.name.toLowerCase().includes(q)) return false;
       return true;
     });
-
-    const groups = new Map<string, DocFile[]>();
-    for (const f of filtered) {
-      const key = f.subfolder || 'Folder Utama';
-      const list = groups.get(key) ?? [];
-      list.push(f);
-      groups.set(key, list);
-    }
-    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [files, filter, query]);
 
   const groupedBookmarks = useMemo(() => {
@@ -97,13 +80,13 @@ export function FolderSidebar({
   }, [activeDoc?.bookmarks, tocQuery]);
 
   return (
-    <aside className="w-[86vw] max-w-[300px] lg:w-[278px] lg:max-w-none shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl lg:shadow-none">
+    <aside className="w-[310px] max-w-[85%] shrink-0 bg-white dark:bg-[#131924] border-r border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl pl-[env(safe-area-inset-left)]">
       {/* Header */}
-      <div className="px-4 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
+      <div className="px-4 pt-3.5 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-              {folderName}
+              File Tersimpan
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
               {files.length} file
@@ -115,33 +98,20 @@ export function FolderSidebar({
               )}
             </p>
           </div>
-          <div className="flex items-center gap-0.5 shrink-0">
-            {!isSampleFolder && (
-              <button
-                type="button"
-                onClick={onResetSample}
-                title="Kembali ke file DryStar 2000"
-                aria-label="Kembali ke file DryStar 2000"
-                className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                title="Tutup panel file ke samping"
-                aria-label="Tutup panel file"
-                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Tutup panel file"
+              aria-label="Tutup panel file"
+              className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* Switcher when PDF has bookmarks/TOC */}
+        {/* Switcher when PDF has native bookmarks/TOC */}
         {hasBookmarks && (
           <div className="grid grid-cols-2 gap-1 p-1 mt-3 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
             <button
@@ -169,31 +139,33 @@ export function FolderSidebar({
           </div>
         )}
 
-        {/* Search input */}
-        <div className="relative mt-2.5">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          {activeMode === 'toc' ? (
-            <input
-              type="text"
-              value={tocQuery}
-              onChange={(e) => setTocQuery(e.target.value)}
-              placeholder="Cari bab, wiring, atau hal..."
-              aria-label="Cari daftar isi PDF"
-              className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
-            />
-          ) : (
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari file atau subfolder..."
-              aria-label="Cari file dalam folder"
-              className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
-            />
-          )}
-        </div>
+        {/* Search input (only when there are files or bookmarks) */}
+        {(files.length > 0 || (activeMode === 'toc' && hasBookmarks)) && (
+          <div className="relative mt-2.5">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            {activeMode === 'toc' ? (
+              <input
+                type="text"
+                value={tocQuery}
+                onChange={(e) => setTocQuery(e.target.value)}
+                placeholder="Cari bab atau halaman..."
+                aria-label="Cari daftar isi PDF"
+                className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+              />
+            ) : (
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari nama file..."
+                aria-label="Cari file tersimpan"
+                className="w-full pl-8 pr-3 py-1.5 text-[12.5px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+              />
+            )}
+          </div>
+        )}
 
-        {/* File type segmented filter (only in files mode when multiple files exist) */}
+        {/* File type segmented filter */}
         {activeMode === 'files' && files.length > 1 && (
           <div className="grid grid-cols-3 gap-1 p-1 mt-2.5 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
             {(
@@ -224,7 +196,7 @@ export function FolderSidebar({
       </div>
 
       {/* Scrollable body */}
-      <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
         {activeMode === 'toc' ? (
           groupedBookmarks.length === 0 ? (
             <div className="px-3 py-8 text-center">
@@ -232,12 +204,12 @@ export function FolderSidebar({
                 Tidak ada bagian cocok
               </p>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
-                Coba kata seperti &quot;wiring&quot;, &quot;1601&quot;, atau &quot;hosing&quot;.
+                Coba kata kunci atau nomor halaman lain.
               </p>
             </div>
           ) : (
             groupedBookmarks.map(([group, items]) => (
-              <div key={group}>
+              <div key={group} className="mb-3">
                 <div className="flex items-center gap-1.5 px-2 mb-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   <Bookmark className="w-3 h-3 shrink-0 text-slate-400" />
                   <span className="truncate">{group}</span>
@@ -277,101 +249,104 @@ export function FolderSidebar({
               </div>
             ))
           )
-        ) : groupedFiles.length === 0 ? (
+        ) : files.length === 0 ? (
+          <div className="px-3 py-10 text-center">
+            <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">
+              Belum ada file dibuka
+            </p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 leading-relaxed">
+              Tekan tombol <strong>Open File</strong> di bawah untuk membuka PDF atau foto. File terakhir otomatis tersimpan di HP.
+            </p>
+          </div>
+        ) : filteredFiles.length === 0 ? (
           <div className="px-3 py-8 text-center">
             <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">
               Tidak ada file cocok
             </p>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
-              Ubah kata kunci pencarian atau pilih filter lain.
+              Ubah kata kunci pencarian atau filter.
             </p>
           </div>
         ) : (
-          groupedFiles.map(([groupName, groupFiles]) => (
-            <div key={groupName}>
-              <div className="flex items-center gap-1.5 px-2 mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                <Folder className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">{groupName}</span>
-                <span className="ml-auto font-mono font-normal tabular-nums text-slate-400">
-                  {groupFiles.length}
-                </span>
-              </div>
+          filteredFiles.map((file) => {
+            const isActive = file.id === activeDoc?.id;
+            const annCount = annotationCountByDoc[file.id] ?? 0;
+            const thumbSrc = file.kind === 'image' ? file.url : file.thumbnailUrl;
 
-              <div className="space-y-1">
-                {groupFiles.map((file) => {
-                  const isActive = file.id === activeDoc?.id;
-                  const annCount = annotationCountByDoc[file.id] ?? 0;
-                  const thumbSrc = file.kind === 'image' ? file.url : file.thumbnailUrl;
+            return (
+              <div
+                key={file.id}
+                className={`group flex items-center gap-2 p-2 rounded-lg transition-colors ${
+                  isActive
+                    ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-950 dark:text-blue-50 ring-1 ring-blue-200 dark:ring-blue-800/70'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectDoc(file.id)}
+                  className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+                >
+                  <div className="w-10 h-9 rounded-md overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center">
+                    {thumbSrc ? (
+                      <img
+                        src={thumbSrc}
+                        alt={file.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : file.kind === 'pdf' ? (
+                      <FileText className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                    ) : (
+                      <ImageIcon className="w-4 h-4 text-slate-500" />
+                    )}
+                  </div>
 
-                  return (
-                    <button
-                      key={file.id}
-                      type="button"
-                      onClick={() => onSelectDoc(file.id)}
-                      className={`w-full flex items-center gap-2.5 p-2 rounded-lg text-left transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-950 dark:text-blue-50 ring-1 ring-blue-200 dark:ring-blue-800/70'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="w-11 h-9 rounded-md overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center">
-                        {thumbSrc ? (
-                          <img
-                            src={thumbSrc}
-                            alt={file.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : file.kind === 'pdf' ? (
-                          <FileText className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                        ) : (
-                          <ImageIcon className="w-4 h-4 text-slate-500" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-medium truncate leading-snug">
-                          {file.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
-                          {file.kind === 'pdf' ? `PDF · ${file.pageCount} hal` : 'Foto'}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-medium truncate leading-snug">
+                      {file.name}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
+                      {file.kind === 'pdf' ? `PDF · ${file.pageCount} hal` : 'Foto'}
+                      <span className="mx-1" aria-hidden="true">·</span>
+                      {formatBytes(file.sizeBytes)}
+                      {annCount > 0 && (
+                        <>
                           <span className="mx-1" aria-hidden="true">·</span>
-                          {formatBytes(file.sizeBytes)}
-                          {annCount > 0 && (
-                            <>
-                              <span className="mx-1" aria-hidden="true">·</span>
-                              <span className={isActive ? 'text-blue-700 dark:text-blue-300 font-medium' : 'text-slate-600 dark:text-slate-300'}>
-                                {annCount} catatan
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
+                          <span className={isActive ? 'text-blue-700 dark:text-blue-300 font-medium' : 'text-slate-600 dark:text-slate-300'}>
+                            {annCount}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onRemoveDoc(file.id)}
+                  title={`Hapus ${file.name} dari daftar`}
+                  aria-label={`Hapus ${file.name}`}
+                  className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-white/70 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
-      {/* Footer drop zone CTA */}
-      <div className="p-3 border-t border-slate-100 dark:border-slate-800/80">
+      {/* Footer Open File button (only Open File, no folder menu) */}
+      <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800/80">
         <button
           type="button"
-          onClick={onOpenFolder}
-          className="w-full flex flex-col items-center justify-center gap-1 py-3 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 hover:border-blue-400 dark:hover:border-blue-700 transition-colors cursor-pointer"
+          onClick={onOpenFile}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-xs font-semibold transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
-            <Upload className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-            <span>Buka Folder Lokal</span>
-          </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-            <FolderOpen className="w-3 h-3" />
-            Seret PDF &amp; foto ke layar
-          </span>
+          <FileUp className="w-4 h-4" />
+          <span>Open File</span>
         </button>
       </div>
     </aside>

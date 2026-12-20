@@ -12,7 +12,7 @@ import {
   ChevronRight,
   Trash2,
   X,
-  FolderOpen,
+  FileUp,
   FileWarning,
   Loader2,
   ZoomIn,
@@ -65,7 +65,7 @@ interface DocumentViewportProps {
   onSelectAnnotation: (id: string | null) => void;
   onUpdateAnnotation: (id: string, patch: Partial<Annotation>) => void;
   onDeleteAnnotation: (id: string) => void;
-  onOpenFolder: () => void;
+  onOpenFile: () => void;
   onResetToolToSelect: () => void;
   onToggleLeftSidebar: () => void;
   onToggleRightPanel: () => void;
@@ -132,7 +132,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       onSelectAnnotation,
       onUpdateAnnotation,
       onDeleteAnnotation,
-      onOpenFolder,
+      onOpenFile,
       onToggleLeftSidebar,
       onToggleRightPanel,
       onCloseMinimap,
@@ -153,11 +153,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     });
     const [zoom, setZoom] = useState(0.75);
     const [pan, setPan] = useState({ x: 0, y: 0 });
-    const [fitMode, setFitMode] = useState<FitMode>(() =>
-      typeof window !== 'undefined' && window.innerWidth < window.innerHeight && window.innerWidth < 900
-        ? 'width'
-        : 'page'
-    );
+    const [fitMode, setFitMode] = useState<FitMode>('width');
     const [isPanning, setIsPanning] = useState(false);
     const [isInteracting, setIsInteracting] = useState(false);
     const [draft, setDraft] = useState<DraftState | null>(null);
@@ -166,8 +162,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
     const [pdfMinimapUrl, setPdfMinimapUrl] = useState<string | null>(null);
     const [pageInput, setPageInput] = useState(String(activePage));
     const [containerSize, setContainerSize] = useState({
-      width: typeof window !== 'undefined' ? window.innerWidth : 900,
-      height: typeof window !== 'undefined' ? Math.max(360, window.innerHeight - 104) : 650,
+      width: 412,
+      height: 815,
     });
 
     // Draggable overlay positions (null = default corner/center position)
@@ -228,7 +224,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       setPageInput(String(activePage));
     }, [activePage]);
 
-    // Observe viewport container size
+    // Observe viewport container size + mobile visualViewport / orientation changes
     useEffect(() => {
       const el = containerRef.current;
       if (!el) return;
@@ -238,12 +234,18 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       update();
       const ro = new ResizeObserver(update);
       ro.observe(el);
-      return () => ro.disconnect();
+      const vv = window.visualViewport;
+      vv?.addEventListener('resize', update);
+      window.addEventListener('orientationchange', update);
+      return () => {
+        ro.disconnect();
+        vv?.removeEventListener('resize', update);
+        window.removeEventListener('orientationchange', update);
+      };
     }, []);
 
     // Smart portrait phone view: auto-rotate landscape diagrams 90° so they fill portrait phones upright
-    const isPortraitViewport =
-      containerSize.width < containerSize.height && containerSize.width < 900;
+    const isPortraitViewport = containerSize.width < containerSize.height;
     const isLandscapeSheet = sheetSize.width > sheetSize.height * 1.08;
     const isAutoRotatedForPortrait = isPortraitViewport && isLandscapeSheet;
     const effectiveRotation = (((rotation + (isAutoRotatedForPortrait ? 90 : 0)) % 360) + 360) % 360;
@@ -262,7 +264,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
       const el = containerRef.current;
       const vW = el?.clientWidth ?? containerSize.width;
       const vH = el?.clientHeight ?? containerSize.height;
-      const isPort = vW < vH && vW < 900;
+      const isPort = vW < vH;
       const isLand = sW > sH * 1.08;
       return (((userRot + (isPort && isLand ? 90 : 0)) % 360) + 360) % 360;
     }, [containerSize.width, containerSize.height]);
@@ -275,14 +277,13 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const swap = rNorm === 90 || rNorm === 270;
         const effW = swap ? sH : sW;
         const effH = swap ? sW : sH;
-        const isMobile = el.clientWidth < 640;
         if (mode === 'width') {
-          const padX = isMobile ? 12 : 40;
+          const padX = 12;
           const availW = Math.max(160, el.clientWidth - padX);
           return Math.max(0.15, Math.min(2.2, availW / effW));
         }
-        const padX = isMobile ? 16 : 56;
-        const padY = isMobile ? 112 : 72;
+        const padX = 16;
+        const padY = 112;
         const availW = Math.max(160, el.clientWidth - padX);
         const availH = Math.max(160, el.clientHeight - padY);
         const raw = Math.min(availW / effW, availH / effH);
@@ -301,7 +302,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         const effH = (swap ? sW : sH) * targetZoom;
         const viewH = el.clientHeight;
         if (effH <= viewH - 16) return { x: 0, y: 0 };
-        const topPad = el.clientWidth < 640 ? 10 : 18;
+        const topPad = 10;
         return { x: 0, y: (effH - viewH) / 2 + topPad };
       },
       []
@@ -999,8 +1000,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
 
     // Minimap math (compact on mobile so it stays out of the way)
     const minimapSrc = activeDoc?.kind === 'pdf' ? pdfMinimapUrl : activeDoc?.url;
-    const isNarrowScreen = containerSize.width < 640;
-    const miniBoxSize = isNarrowScreen ? 116 : 168;
+    const miniBoxSize = 116;
     const miniScale = miniBoxSize / Math.max(rotatedW, rotatedH);
     const miniW = Math.round(rotatedW * miniScale);
     const miniH = Math.round(rotatedH * miniScale);
@@ -1033,24 +1033,24 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
 
     if (!activeDoc) {
       return (
-        <div className="flex-1 drafting-surface flex items-center justify-center p-8">
-          <div className="max-w-md text-center">
-            <div className="w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center mx-auto mb-4">
-              <FolderOpen className="w-6 h-6 text-blue-700 dark:text-blue-400" />
+        <div className="flex-1 drafting-surface flex items-center justify-center p-6">
+          <div className="w-full max-w-[300px] text-center">
+            <div className="w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center mx-auto mb-4 shadow-xs">
+              <FileUp className="w-6 h-6 text-blue-700 dark:text-blue-400" />
             </div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Pilih Folder Wiring Diagram atau Manual Book
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">
+              Belum Ada File Dibuka
             </h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-              Buka satu folder berisi file PDF dan foto langsung dari komputer Anda, atau seret file ke area ini untuk mulai membaca dan memberi anotasi.
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+              Tekan Open File untuk membuka PDF atau foto wiring diagram maupun manual book mesin. File terakhir yang dibuka akan tersimpan otomatis saat keluar dari aplikasi.
             </p>
             <button
               type="button"
-              onClick={onOpenFolder}
-              className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition-colors cursor-pointer"
+              onClick={onOpenFile}
+              className="mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 active:bg-blue-900 text-white text-[13px] font-semibold transition-colors cursor-pointer"
             >
-              <FolderOpen className="w-4 h-4" />
-              Buka Folder Lokal
+              <FileUp className="w-4 h-4" />
+              Open File
             </button>
           </div>
         </div>
@@ -1451,7 +1451,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         {selectedAnn && showAnnotations && (
           <div
             data-ui-overlay="true"
-            className="absolute top-3.5 left-3.5 w-[290px] max-w-[calc(100%-28px)] bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-3.5 z-20"
+            className="absolute top-3 left-3 w-[290px] max-w-[calc(100%-24px)] bg-white dark:bg-[#131924] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-3.5 z-20"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -1535,7 +1535,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         {activeTool !== 'select' && (
           <div
             data-ui-overlay="true"
-            className="absolute top-3 left-1/2 -translate-x-1/2 md:translate-x-0 md:top-auto md:bottom-3.5 md:left-3.5 px-3 py-1.5 rounded-lg bg-slate-900/85 text-white text-xs font-medium pointer-events-none whitespace-nowrap max-w-[calc(100%-24px)] truncate z-10"
+            className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-slate-900/85 text-white text-xs font-medium pointer-events-none whitespace-nowrap max-w-[calc(100%-24px)] truncate z-10"
           >
             {activeTool === 'pin' && 'Ketuk diagram untuk menaruh pin'}
             {activeTool === 'rect' && 'Seret untuk membuat kotak sorotan'}
@@ -1553,7 +1553,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             onClick={onToggleLeftSidebar}
             title="Buka panel file & daftar isi"
             aria-label="Buka panel file"
-            className="absolute left-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-r-lg bg-white/92 dark:bg-[#131924]/92 border border-l-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
+            className="absolute left-[env(safe-area-inset-left)] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-r-lg bg-white/92 dark:bg-[#131924]/92 border border-l-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
           >
             <PanelLeftOpen className="w-3.5 h-3.5" />
           </button>
@@ -1565,7 +1565,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             onClick={onToggleRightPanel}
             title="Buka panel anotasi"
             aria-label="Buka panel anotasi"
-            className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-l-lg bg-white/92 dark:bg-[#131924]/92 border border-r-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
+            className="absolute right-[env(safe-area-inset-right)] top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-6 h-12 rounded-l-lg bg-white/92 dark:bg-[#131924]/92 border border-r-0 border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-700 dark:text-slate-400 dark:hover:text-blue-400 shadow-sm hover:w-7 transition-all cursor-pointer"
           >
             <PanelRightOpen className="w-3.5 h-3.5" />
           </button>
@@ -1580,8 +1580,8 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
               ? { left: zoomBarPos.x, top: zoomBarPos.y }
               : undefined
           }
-          className={`md:hidden absolute z-20 flex items-center gap-0.5 pl-0.5 pr-1 py-1 rounded-xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md ${
-            zoomBarPos ? '' : 'bottom-14 left-1/2 -translate-x-1/2'
+          className={`absolute z-20 flex items-center gap-0.5 pl-0.5 pr-1 py-1 rounded-xl bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-md ${
+            zoomBarPos ? '' : 'bottom-[calc(3.6rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2'
           }`}
         >
           <div
@@ -1646,7 +1646,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
         {/* Bottom-center Navigation Capsule (File Prev/Next + PDF Pages) */}
         <div
           data-ui-overlay="true"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-sm text-xs text-slate-700 dark:text-slate-200 z-20"
+          className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-sm text-xs text-slate-700 dark:text-slate-200 z-20"
         >
           <button
             type="button"
@@ -1657,7 +1657,6 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">File</span>
           </button>
 
           {activeDoc.kind === 'pdf' && activeDoc.pageCount > 1 && (
@@ -1706,7 +1705,6 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
             aria-label="File berikutnya"
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
           >
-            <span className="hidden sm:inline">File</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1722,7 +1720,7 @@ export const DocumentViewport = forwardRef<DocumentViewportHandle, DocumentViewp
                 : undefined
             }
             className={`absolute p-1 rounded-lg bg-white/95 dark:bg-[#131924]/95 border border-slate-200 dark:border-slate-700 shadow-lg z-20 ${
-              minimapPos ? '' : 'top-3 right-3 sm:top-auto sm:bottom-3.5 sm:right-3.5'
+              minimapPos ? '' : 'top-3 right-[calc(0.75rem+env(safe-area-inset-right))]'
             }`}
           >
             {/* Drag handle header */}

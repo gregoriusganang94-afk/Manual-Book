@@ -29,7 +29,7 @@ interface AutoAnnotateModalProps {
   ) => void;
 }
 
-const PRESET_KEYWORDS = ['-Q1', '-K1', 'Not-Aus', '24VDC', '1601', 'BT70', 'IR', '400V'];
+const PRESET_KEYWORDS = ['Q1', 'K1', 'F1', '24VDC', '400V', 'E-STOP', 'SENSOR', 'ERROR'];
 const CATEGORIES: AnnotationCategory[] = ['warning', 'danger', 'info', 'ok'];
 
 export function AutoAnnotateModal({
@@ -227,7 +227,7 @@ export function AutoAnnotateModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/55 p-0 sm:p-4"
+      className="absolute inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-0"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isScanning) onClose();
       }}
@@ -236,10 +236,10 @@ export function AutoAnnotateModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="auto-annotate-title"
-        className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col bg-white dark:bg-[#131924] rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
+        className="w-full max-h-[calc(100%-12px-env(safe-area-inset-top))] flex flex-col bg-white dark:bg-[#131924] rounded-t-2xl border border-b-0 border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
       >
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
               <ScanSearch className="w-4 h-4" />
@@ -268,7 +268,7 @@ export function AutoAnnotateModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {!isPdf ? (
             <div className="rounded-xl border border-amber-200 dark:border-amber-900/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -303,7 +303,7 @@ export function AutoAnnotateModal({
                       handleScan();
                     }
                   }}
-                  placeholder="Contoh: -Q1, -K1, Not-Aus, 1601"
+                  placeholder="Contoh: Q1, K1, 24VDC, E-STOP"
                   className="w-full px-3 py-2.5 text-sm bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
                 />
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -590,7 +590,7 @@ export function AutoAnnotateModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-end gap-2 shrink-0">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

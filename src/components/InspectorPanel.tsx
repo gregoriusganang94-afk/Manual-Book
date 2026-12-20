@@ -139,7 +139,7 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="w-[88vw] max-w-[324px] lg:w-[314px] lg:max-w-none shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl lg:shadow-none">
+    <aside className="w-[324px] max-w-[88%] shrink-0 bg-white dark:bg-[#131924] border-l border-slate-200 dark:border-slate-800 flex flex-col h-full overflow-hidden shadow-xl pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
       {/* Top tab switch + close button */}
       <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
         <div className="flex-1 grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-900/80 rounded-lg">
@@ -421,7 +421,7 @@ export function InspectorPanel({
           {pageAnnotations.length > 0 && !selectedAnn && (
             <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                Tersimpan otomatis lokal
+                Tersimpan otomatis di perangkat
               </span>
               <button
                 type="button"
@@ -483,7 +483,7 @@ export function InspectorPanel({
               Bagikan &amp; Cadangkan Anotasi
             </h3>
             <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Semua catatan tersimpan otomatis di browser ({allAnnotationsCount} anotasi). Ekspor ke PNG untuk dibagikan atau JSON untuk cadangan tim.
+              Semua catatan dan file terakhir tersimpan otomatis di perangkat ({allAnnotationsCount} anotasi). Ekspor ke PNG untuk dibagikan atau JSON untuk cadangan.
             </p>
             <div className="space-y-2 pt-1">
               <button
@@ -519,31 +519,6 @@ export function InspectorPanel({
                   className="hidden"
                 />
               </div>
-            </div>
-          </div>
-
-          {/* Keyboard shortcuts */}
-          <div>
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2.5">
-              Pintasan Keyboard
-            </h3>
-            <div className="space-y-1.5 text-[11.5px]">
-              {[
-                ['Scroll', 'Zoom ke posisi kursor'],
-                ['Spasi + Seret', 'Geser layar diagram'],
-                ['V / P / R / A / L / D', 'Ganti alat gambar'],
-                ['Ctrl+Z / Ctrl+Y', 'Urungkan / ulangi'],
-                ['+ / - / 0', 'Zoom & pas layar'],
-                ['[ / ]', 'File sebelumnya / berikutnya'],
-                ['Del', 'Hapus anotasi terpilih'],
-              ].map(([key, desc]) => (
-                <div key={key} className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400">
-                  <kbd className="font-mono text-[10.5px] px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded border border-slate-200 dark:border-slate-700 whitespace-nowrap">
-                    {key}
-                  </kbd>
-                  <span className="text-right">{desc}</span>
-                </div>
-              ))}
             </div>
           </div>
 
