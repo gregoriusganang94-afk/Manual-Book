@@ -32,3 +32,4 @@ Because Google Sign-In is disabled at the user's request and no Firebase Admin S
 10. **Out-of-Bounds Coordinate**: `x: 1.5` or `y: -0.2` -> rejected by `>= 0 && <= 1`.
 11. **Invalid Annotation Color**: `color: "red"` -> rejected by `^#[0-9a-fA-F]{6}$`.
 12. **Unrecognized Collection Write**: writing `/secrets/data` -> rejected by default-deny catch-all.
+13. **Oversized or Mutated Binary Chunk**: `/sharedFileChunks/{chunkKey}` caps `data` at `700000` chars (`0 <= index < totalChunks <= 20`), denies `list` and `update`, and requires `createdAt == request.time`.

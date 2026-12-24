@@ -39,6 +39,15 @@ const MAX_PAGE = 50000;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
+// Immutable chunked Firestore fallback when Firebase Storage is unavailable.
+// 450 KB raw binary encodes to ~600 KB base64, safely below Firestore's 1 MiB doc cap.
+const CHUNK_RAW_BYTES = 450 * 1024;
+export const MAX_FIRESTORE_CHUNKS = 20;
+export const MAX_FIRESTORE_FILE_BYTES = CHUNK_RAW_BYTES * MAX_FIRESTORE_CHUNKS;
+const FIRESTORE_PATH_PREFIX = 'firestore:';
+
+export type CloudStorageBackend = 'storage' | 'firestore';
+
 export interface CloudDocumentMeta {
   docKey: string;
   docId: string;
@@ -49,13 +58,18 @@ export interface CloudDocumentMeta {
   pageCount: number;
   hasCloudBlob: boolean;
   storagePath?: string;
+  storageBackend?: CloudStorageBackend;
+  chunkCount?: number;
   uploadedBy: string;
   lastOpenedAt: number;
 }
 
 export interface CloudUploadResult {
   storagePath: string | null;
-  unavailable: boolean;
+  storageBackend?: CloudStorageBackend;
+  chunkCount?: number;
+  storageUnavailable: boolean;
+  tooLargeForFallback?: boolean;
   errorMessage?: string;
 }
 
@@ -82,6 +96,29 @@ export function toSafeAnnKey(annId: string): string {
     return cleaned;
   }
   return `ann_${hashStringHex(annId)}`.slice(0, 128);
+}
+
+function toChunkKey(docKey: string, index: number): string {
+  return `${docKey}_${index}`;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const sliceSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += sliceSize) {
+    const chunk = bytes.subarray(i, Math.min(i + sliceSize, bytes.length));
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
 
 function safeUsername(raw?: string): string {
@@ -141,6 +178,17 @@ const knownDocKeys = new Set<string>();
 const knownAnnKeys = new Set<string>();
 
 function toDocMeta(d: Record<string, unknown>, docKey: string): CloudDocumentMeta {
+  const backend: CloudStorageBackend | undefined =
+    d.storageBackend === 'firestore'
+      ? 'firestore'
+      : d.storageBackend === 'storage'
+        ? 'storage'
+        : undefined;
+  const chunkCount =
+    typeof d.chunkCount === 'number' && Number.isFinite(d.chunkCount)
+      ? Math.max(0, Math.min(MAX_FIRESTORE_CHUNKS, Math.round(d.chunkCount)))
+      : undefined;
+
   return {
     docKey,
     docId: String(d.docId ?? ''),
@@ -151,6 +199,8 @@ function toDocMeta(d: Record<string, unknown>, docKey: string): CloudDocumentMet
     pageCount: typeof d.pageCount === 'number' ? d.pageCount : 1,
     hasCloudBlob: Boolean(d.hasCloudBlob),
     storagePath: typeof d.storagePath === 'string' ? d.storagePath : undefined,
+    storageBackend: backend,
+    chunkCount,
     uploadedBy: typeof d.uploadedBy === 'string' ? d.uploadedBy : 'admin',
     lastOpenedAt: typeof d.lastOpenedAt === 'number' ? d.lastOpenedAt : 0,
   };
@@ -172,6 +222,14 @@ export async function syncDocumentMetaToCloud(
   const safePages = clampPage(meta.pageCount || 1);
   const safeLastOpened = Math.max(0, Math.round(meta.lastOpenedAt || Date.now()));
   const safeStoragePath = meta.storagePath ? meta.storagePath.slice(0, 400) : undefined;
+  const safeBackend: CloudStorageBackend | undefined =
+    meta.storageBackend === 'firestore' || meta.storageBackend === 'storage'
+      ? meta.storageBackend
+      : undefined;
+  const safeChunkCount =
+    typeof meta.chunkCount === 'number' && Number.isFinite(meta.chunkCount)
+      ? Math.max(0, Math.min(MAX_FIRESTORE_CHUNKS, Math.round(meta.chunkCount)))
+      : undefined;
   const uploadedBy = safeUsername(meta.uploadedBy);
 
   try {
@@ -197,6 +255,8 @@ export async function syncDocumentMetaToCloud(
         updatedAt: serverTimestamp(),
       };
       if (safeStoragePath) createData.storagePath = safeStoragePath;
+      if (safeBackend) createData.storageBackend = safeBackend;
+      if (safeChunkCount !== undefined) createData.chunkCount = safeChunkCount;
       await setDoc(docRef, createData);
       knownDocKeys.add(docKey);
     } else {
@@ -208,6 +268,8 @@ export async function syncDocumentMetaToCloud(
         updatedAt: serverTimestamp(),
       };
       if (safeStoragePath) updateData.storagePath = safeStoragePath;
+      if (safeBackend) updateData.storageBackend = safeBackend;
+      if (safeChunkCount !== undefined) updateData.chunkCount = safeChunkCount;
       await updateDoc(docRef, updateData);
     }
   } catch (error) {
@@ -217,10 +279,26 @@ export async function syncDocumentMetaToCloud(
   return docKey;
 }
 
+async function deleteChunksFromFirestore(docKey: string, chunkCount: number): Promise<void> {
+  const count = Math.max(0, Math.min(MAX_FIRESTORE_CHUNKS, Math.round(chunkCount)));
+  const tasks: Promise<void>[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const chunkKey = toChunkKey(docKey, i);
+    tasks.push(
+      deleteDoc(doc(db, 'sharedFileChunks', chunkKey)).catch(() => {
+        // ignore missing chunks during cleanup
+      })
+    );
+  }
+  await Promise.all(tasks);
+}
+
 export async function deleteDocumentFromCloud(
   docId: string,
   storagePath?: string,
-  actorUsername?: string
+  actorUsername?: string,
+  storageBackend?: CloudStorageBackend,
+  chunkCount?: number
 ): Promise<void> {
   const docKey = toSafeDocKey(docId);
   const path = `sharedDocuments/${docKey}`;
@@ -229,6 +307,15 @@ export async function deleteDocumentFromCloud(
     knownDocKeys.delete(docKey);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path, actorUsername);
+  }
+
+  if (
+    storageBackend === 'firestore' ||
+    storagePath?.startsWith(FIRESTORE_PATH_PREFIX) ||
+    (chunkCount && chunkCount > 0)
+  ) {
+    await deleteChunksFromFirestore(docKey, chunkCount || MAX_FIRESTORE_CHUNKS);
+    return;
   }
 
   if (storagePath) {
@@ -297,21 +384,8 @@ function fromCloudAnnotation(data: Record<string, unknown>, fallbackId: string):
     id: fallbackId,
     docId: String(data.docId ?? ''),
     page: typeof data.page === 'number' ? data.page : 1,
-    shape:
-      data.shape === 'pin' ||
-      data.shape === 'rect' ||
-      data.shape === 'arrow' ||
-      data.shape === 'line' ||
-      data.shape === 'pen'
-        ? data.shape
-        : 'pin',
-    category:
-      data.category === 'info' ||
-      data.category === 'warning' ||
-      data.category === 'danger' ||
-      data.category === 'ok'
-        ? data.category
-        : 'info',
+    shape: sanitizeShape(data.shape),
+    category: sanitizeCategory(data.category),
     color: typeof data.color === 'string' ? data.color : '#1D4ED8',
     title: typeof data.title === 'string' ? data.title : '',
     code: typeof data.code === 'string' ? data.code : undefined,
@@ -494,34 +568,162 @@ export function subscribeCloudAnnotations(
   );
 }
 
+async function uploadChunksToFirestore(
+  docKey: string,
+  file: Blob
+): Promise<{ storagePath: string; storageBackend: CloudStorageBackend; chunkCount: number }> {
+  const buffer = new Uint8Array(await file.arrayBuffer());
+  const totalChunks = Math.max(1, Math.ceil(buffer.length / CHUNK_RAW_BYTES));
+
+  for (let i = 0; i < totalChunks; i += 1) {
+    const chunkKey = toChunkKey(docKey, i);
+    const chunkRef = doc(db, 'sharedFileChunks', chunkKey);
+    // Chunks are immutable; skip re-writing if already uploaded
+    const existingSnap = await getDoc(chunkRef);
+    if (existingSnap.exists()) continue;
+
+    const start = i * CHUNK_RAW_BYTES;
+    const end = Math.min(start + CHUNK_RAW_BYTES, buffer.length);
+    const encoded = bytesToBase64(buffer.subarray(start, end));
+
+    await setDoc(chunkRef, {
+      chunkKey,
+      docKey,
+      index: i,
+      totalChunks,
+      data: encoded,
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  return {
+    storagePath: `${FIRESTORE_PATH_PREFIX}${docKey}`,
+    storageBackend: 'firestore',
+    chunkCount: totalChunks,
+  };
+}
+
+async function downloadChunksFromFirestore(
+  docKey: string,
+  chunkCount: number,
+  mimeType: string
+): Promise<Blob> {
+  const count = Math.max(1, Math.min(MAX_FIRESTORE_CHUNKS, Math.round(chunkCount)));
+  const parts: BlobPart[] = new Array(count);
+
+  const batchSize = 4;
+  for (let start = 0; start < count; start += batchSize) {
+    const end = Math.min(start + batchSize, count);
+    const batchPromises: Promise<void>[] = [];
+    for (let i = start; i < end; i += 1) {
+      const idx = i;
+      batchPromises.push(
+        (async () => {
+          const chunkKey = toChunkKey(docKey, idx);
+          const snap = await getDoc(doc(db, 'sharedFileChunks', chunkKey));
+          if (!snap.exists()) {
+            throw new Error(`Bagian file ${idx + 1}/${count} tidak ditemukan di cloud.`);
+          }
+          const raw = snap.data().data;
+          if (typeof raw !== 'string' || !raw) {
+            throw new Error(`Data bagian file ${idx + 1}/${count} tidak valid.`);
+          }
+          const decoded = base64ToBytes(raw);
+          parts[idx] = decoded.buffer.slice(
+            decoded.byteOffset,
+            decoded.byteOffset + decoded.byteLength
+          ) as ArrayBuffer;
+        })()
+      );
+    }
+    await Promise.all(batchPromises);
+  }
+
+  return new Blob(parts, { type: mimeType || 'application/octet-stream' });
+}
+
 export async function uploadFileBlobToCloud(
   docId: string,
   file: Blob,
-  mimeType: string
+  mimeType: string,
+  skipFirebaseStorage = false
 ): Promise<CloudUploadResult> {
   const docKey = toSafeDocKey(docId);
-  const storagePath = `shared/files/${docKey}`;
+  let storageUnavailable = skipFirebaseStorage;
+
+  if (!skipFirebaseStorage) {
+    const storagePath = `shared/files/${docKey}`;
+    try {
+      const storageRef = ref(storage, storagePath);
+      await uploadBytes(storageRef, file, {
+        contentType: mimeType || 'application/octet-stream',
+      });
+      return {
+        storagePath,
+        storageBackend: 'storage',
+        chunkCount: 0,
+        storageUnavailable: false,
+      };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      storageUnavailable =
+        msg.includes('storage/unauthorized') ||
+        msg.includes('storage/bucket-not-found') ||
+        msg.includes('storage/project-not-found') ||
+        msg.includes('404') ||
+        msg.includes('403') ||
+        msg.toLowerCase().includes('permission');
+    }
+  }
+
+  // Fallback: store bounded immutable chunks in Firestore so other accounts can open & read
+  if (file.size === 0 || file.size > MAX_FIRESTORE_FILE_BYTES) {
+    return {
+      storagePath: null,
+      storageUnavailable,
+      tooLargeForFallback: file.size > MAX_FIRESTORE_FILE_BYTES,
+      errorMessage:
+        file.size > MAX_FIRESTORE_FILE_BYTES
+          ? 'Ukuran file melebihi batas unggah cloud (8,7 MB).'
+          : 'File kosong.',
+    };
+  }
+
   try {
-    const storageRef = ref(storage, storagePath);
-    await uploadBytes(storageRef, file, {
-      contentType: mimeType || 'application/octet-stream',
-    });
-    return { storagePath, unavailable: false };
+    const res = await uploadChunksToFirestore(docKey, file);
+    return {
+      ...res,
+      storageUnavailable,
+    };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    const isUnavailable =
-      msg.includes('storage/unauthorized') ||
-      msg.includes('storage/bucket-not-found') ||
-      msg.includes('storage/project-not-found') ||
-      msg.includes('404') ||
-      msg.includes('403') ||
-      msg.toLowerCase().includes('permission');
-    return { storagePath: null, unavailable: isUnavailable, errorMessage: msg };
+    return {
+      storagePath: null,
+      storageUnavailable,
+      errorMessage: msg,
+    };
   }
 }
 
-export async function downloadFileBlobFromCloud(storagePath: string): Promise<Blob> {
-  const storageRef = ref(storage, storagePath);
+export async function downloadFileBlobFromCloud(meta: CloudDocumentMeta): Promise<Blob> {
+  const isFirestoreBacked =
+    meta.storageBackend === 'firestore' ||
+    Boolean(meta.storagePath?.startsWith(FIRESTORE_PATH_PREFIX));
+
+  if (isFirestoreBacked) {
+    const docKey = meta.storagePath?.startsWith(FIRESTORE_PATH_PREFIX)
+      ? meta.storagePath.slice(FIRESTORE_PATH_PREFIX.length)
+      : meta.docKey || toSafeDocKey(meta.docId);
+    if (!meta.chunkCount || meta.chunkCount < 1) {
+      throw new Error('Metadata bagian file cloud tidak lengkap.');
+    }
+    return downloadChunksFromFirestore(docKey, meta.chunkCount, meta.mimeType);
+  }
+
+  if (!meta.storagePath) {
+    throw new Error('Lokasi file cloud belum tersedia.');
+  }
+  const storageRef = ref(storage, meta.storagePath);
   return getBlob(storageRef);
 }
 

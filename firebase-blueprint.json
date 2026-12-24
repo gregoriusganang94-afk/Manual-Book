@@ -117,8 +117,17 @@
         },
         "storagePath": {
           "type": "string",
-          "description": "Optional Firebase Storage path for the uploaded binary.",
+          "description": "Optional Firebase Storage path or firestore:<docKey> marker for the uploaded binary.",
           "maxLength": 400
+        },
+        "storageBackend": {
+          "type": "string",
+          "description": "Optional storage backend holding the binary file.",
+          "enum": ["storage", "firestore"]
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Number of immutable Firestore binary chunks when storageBackend is firestore."
         },
         "uploadedBy": {
           "type": "string",
@@ -288,6 +297,54 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SharedFileChunk": {
+      "title": "SharedFileChunk",
+      "description": "Immutable bounded base64 chunk of a shared PDF or image stored in Firestore when Firebase Storage is unavailable.",
+      "type": "object",
+      "properties": {
+        "chunkKey": {
+          "type": "string",
+          "description": "Deterministic ID formatted as <docKey>_<index>.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docKey": {
+          "type": "string",
+          "description": "Parent sharedDocuments docKey.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer",
+          "description": "Zero-based chunk index (0..19)."
+        },
+        "totalChunks": {
+          "type": "integer",
+          "description": "Total number of chunks belonging to this file (1..20)."
+        },
+        "data": {
+          "type": "string",
+          "description": "Base64-encoded binary slice (max 700000 chars).",
+          "minLength": 1,
+          "maxLength": 700000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chunk was written."
+        }
+      },
+      "required": [
+        "chunkKey",
+        "docKey",
+        "index",
+        "totalChunks",
+        "data",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -308,6 +365,12 @@
         "$ref": "#/entities/SharedAnnotation"
       },
       "description": "Shared technical annotations synced automatically across all devices and accounts."
+    },
+    "/sharedFileChunks/{chunkKey}": {
+      "schema": {
+        "$ref": "#/entities/SharedFileChunk"
+      },
+      "description": "Immutable bounded base64 binary chunks allowing all accounts to read shared cloud files when Firebase Storage is unavailable."
     }
   }
 }

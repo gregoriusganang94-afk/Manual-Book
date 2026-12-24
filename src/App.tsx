@@ -130,6 +130,7 @@ export default function App() {
   const draftNewAnnIdRef = useRef<string | null>(null);
   const cloudReadyRef = useRef(false);
   const storageUnavailableRef = useRef(false);
+  const backfillAttemptedRef = useRef<Set<string>>(new Set());
   const annUpdateTimersRef = useRef<Map<string, number>>(new Map());
   const annotationsRef = useRef<Annotation[]>(annotations);
   const filesRef = useRef<DocFile[]>(files);
@@ -289,6 +290,8 @@ export default function App() {
                 pageCount: meta.pageCount,
                 hasCloudBlob: Boolean(existingCloudDoc?.hasCloudBlob),
                 storagePath: existingCloudDoc?.storagePath,
+                storageBackend: existingCloudDoc?.storageBackend,
+                chunkCount: existingCloudDoc?.chunkCount,
                 uploadedBy: existingCloudDoc?.uploadedBy || activeAccount.username,
                 lastOpenedAt: Date.now(),
               }).catch(() => {
@@ -446,22 +449,34 @@ export default function App() {
           }
         }
 
-        // Push local-only documents that don't yet exist in shared cloud
+        // Push local-only documents AND backfill binaries for existing metadata-only cloud docs
         const remoteDocMap = new Map(remoteDocs.map((d) => [d.docId, d]));
         for (const f of filesRef.current) {
-          if (!remoteDocMap.has(f.id)) {
+          const existingRemote = remoteDocMap.get(f.id);
+          if (!existingRemote) {
             let storagePath: string | undefined;
+            let storageBackend: CloudDocumentMeta['storageBackend'];
+            let chunkCount: number | undefined;
             let hasCloudBlob = false;
-            if (f.file && !storageUnavailableRef.current) {
-              const up = await uploadFileBlobToCloud(f.id, f.file, f.mimeType);
-              if (up.storagePath) {
-                storagePath = up.storagePath;
-                hasCloudBlob = true;
-              } else if (up.unavailable) {
+            if (f.file) {
+              const up = await uploadFileBlobToCloud(
+                f.id,
+                f.file,
+                f.mimeType,
+                storageUnavailableRef.current
+              );
+              if (up.storageUnavailable && !storageUnavailableRef.current) {
+                storageUnavailableRef.current = true;
                 setStorageUnavailable(true);
               }
+              if (up.storagePath) {
+                storagePath = up.storagePath;
+                storageBackend = up.storageBackend;
+                chunkCount = up.chunkCount;
+                hasCloudBlob = true;
+              }
             }
-            await syncDocumentMetaToCloud({
+            const docKey = await syncDocumentMetaToCloud({
               docId: f.id,
               name: f.name,
               kind: f.kind,
@@ -470,13 +485,71 @@ export default function App() {
               pageCount: f.pageCount || 1,
               hasCloudBlob,
               storagePath,
+              storageBackend,
+              chunkCount,
               uploadedBy: activeAccount.username,
               lastOpenedAt: Date.now(),
             });
+            remoteDocMap.set(f.id, {
+              docKey,
+              docId: f.id,
+              name: f.name,
+              kind: f.kind,
+              mimeType: f.mimeType,
+              sizeBytes: f.sizeBytes,
+              pageCount: f.pageCount || 1,
+              hasCloudBlob,
+              storagePath,
+              storageBackend,
+              chunkCount,
+              uploadedBy: activeAccount.username,
+              lastOpenedAt: Date.now(),
+            });
+          } else if (
+            !existingRemote.hasCloudBlob &&
+            f.file &&
+            !backfillAttemptedRef.current.has(f.id)
+          ) {
+            backfillAttemptedRef.current.add(f.id);
+            const up = await uploadFileBlobToCloud(
+              f.id,
+              f.file,
+              f.mimeType,
+              storageUnavailableRef.current
+            );
+            if (up.storageUnavailable && !storageUnavailableRef.current) {
+              storageUnavailableRef.current = true;
+              setStorageUnavailable(true);
+            }
+            if (up.storagePath) {
+              await syncDocumentMetaToCloud({
+                docId: existingRemote.docId,
+                name: existingRemote.name || f.name,
+                kind: existingRemote.kind,
+                mimeType: existingRemote.mimeType,
+                sizeBytes: f.sizeBytes || existingRemote.sizeBytes,
+                pageCount: f.pageCount || existingRemote.pageCount || 1,
+                hasCloudBlob: true,
+                storagePath: up.storagePath,
+                storageBackend: up.storageBackend,
+                chunkCount: up.chunkCount,
+                uploadedBy: existingRemote.uploadedBy,
+                lastOpenedAt: Date.now(),
+              });
+              remoteDocMap.set(f.id, {
+                ...existingRemote,
+                hasCloudBlob: true,
+                storagePath: up.storagePath,
+                storageBackend: up.storageBackend,
+                chunkCount: up.chunkCount,
+              });
+            }
           }
         }
 
-        setCloudDocs(remoteDocs);
+        setCloudDocs(
+          Array.from(remoteDocMap.values()).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+        );
         cloudReadyRef.current = true;
         setCloudLastSyncedAt(Date.now());
         setCloudSyncStatus('synced');
@@ -665,13 +738,14 @@ export default function App() {
             if (idx === 0) firstDocId = matchingCloud.docId;
             return;
           }
-          // Not yet local: open locally for reading only WITHOUT re-uploading/overwriting cloud
+          // Not yet local: save locally for reading & persist across restarts WITHOUT overwriting cloud
+          const targetId = matchingCloud?.docId ?? id;
           const url = URL.createObjectURL(file);
-          fileUrlsRef.current.set(matchingCloud?.docId ?? id, url);
+          fileUrlsRef.current.set(targetId, url);
           const kind = getKind(file);
           const mimeType = file.type || (kind === 'pdf' ? 'application/pdf' : 'image/jpeg');
           const readOnlyDoc: DocFile = {
-            id: matchingCloud?.docId ?? id,
+            id: targetId,
             name: file.name,
             relativePath: file.name,
             subfolder: '',
@@ -682,6 +756,18 @@ export default function App() {
             pageCount: matchingCloud?.pageCount || 1,
             file,
           };
+          void saveStoredFile({
+            id: targetId,
+            name: file.name,
+            kind,
+            mimeType,
+            sizeBytes: file.size,
+            pageCount: matchingCloud?.pageCount || 1,
+            blob: file,
+            lastOpenedAt: now + idx,
+          }).catch(() => {
+            // keep open in memory if device storage full
+          });
           if (idx === 0) firstDocId = readOnlyDoc.id;
           newlyAdded.push(readOnlyDoc);
           return;
@@ -724,19 +810,30 @@ export default function App() {
           }
         });
 
-        // Upload new file metadata (and binary if Storage enabled) to shared cloud
+        // Upload new file metadata and binary (Storage or chunked Firestore fallback) to shared cloud
         if (activeAccount && cloudReadyRef.current) {
           void (async () => {
             let storagePath: string | undefined;
+            let storageBackend: CloudDocumentMeta['storageBackend'];
+            let chunkCount: number | undefined;
             let hasCloudBlob = false;
-            if (!storageUnavailableRef.current) {
-              const up = await uploadFileBlobToCloud(id, file, mimeType);
-              if (up.storagePath) {
-                storagePath = up.storagePath;
-                hasCloudBlob = true;
-              } else if (up.unavailable) {
-                setStorageUnavailable(true);
-              }
+            const up = await uploadFileBlobToCloud(
+              id,
+              file,
+              mimeType,
+              storageUnavailableRef.current
+            );
+            if (up.storageUnavailable && !storageUnavailableRef.current) {
+              storageUnavailableRef.current = true;
+              setStorageUnavailable(true);
+            }
+            if (up.storagePath) {
+              storagePath = up.storagePath;
+              storageBackend = up.storageBackend;
+              chunkCount = up.chunkCount;
+              hasCloudBlob = true;
+            } else if (up.tooLargeForFallback) {
+              showToast('File > 8,7 MB: dibuka lokal, hanya info yang masuk cloud');
             }
             await syncDocumentMetaToCloud({
               docId: id,
@@ -747,6 +844,8 @@ export default function App() {
               pageCount: 1,
               hasCloudBlob,
               storagePath,
+              storageBackend,
+              chunkCount,
               uploadedBy: activeAccount.username,
               lastOpenedAt: now + idx,
             });
@@ -828,11 +927,15 @@ export default function App() {
 
       if (cloudReadyRef.current) {
         const remote = cloudDocsRef.current.find((c) => c.docId === docId);
-        void deleteDocumentFromCloud(docId, remote?.storagePath, activeAccount.username).catch(
-          () => {
-            // ignore background cloud delete error
-          }
-        );
+        void deleteDocumentFromCloud(
+          docId,
+          remote?.storagePath,
+          activeAccount.username,
+          remote?.storageBackend,
+          remote?.chunkCount
+        ).catch(() => {
+          // ignore background cloud delete error
+        });
       }
 
       setFiles((prev) => {
@@ -850,16 +953,23 @@ export default function App() {
     [files, activeDocId, showToast]
   );
 
-  // Download a cloud-backed document binary into local IndexedDB and open it
+  // Download a cloud-backed document binary (Storage or Firestore chunks) into local IndexedDB and open it
   const handleDownloadCloudDoc = useCallback(
     async (meta: CloudDocumentMeta) => {
-      if (!meta.storagePath) {
-        showToast('Isi file belum tersedia di cloud.');
+      const hasBlob = Boolean(
+        meta.hasCloudBlob &&
+          (meta.storagePath ||
+            (meta.storageBackend === 'firestore' && (meta.chunkCount ?? 0) > 0))
+      );
+      if (!hasBlob) {
+        showToast(
+          'Isi file belum diunggah dari perangkat pengirim. Minta Admin membuka aplikasi untuk sinkronisasi.'
+        );
         return;
       }
       setDownloadingDocId(meta.docId);
       try {
-        const blob = await downloadFileBlobFromCloud(meta.storagePath);
+        const blob = await downloadFileBlobFromCloud(meta);
         const url = URL.createObjectURL(blob);
         fileUrlsRef.current.set(meta.docId, url);
         const fileObj = new File([blob], meta.name, {
@@ -894,9 +1004,9 @@ export default function App() {
         setActivePage(1);
         setRotation(0);
         setShowLeftSidebar(false);
-        showToast(`"${meta.name}" diunduh dari cloud`);
+        showToast(`"${meta.name}" siap dibaca`);
       } catch {
-        showToast('Gagal mengunduh file dari cloud');
+        showToast('Gagal membuka isi file dari cloud. Periksa koneksi lalu coba lagi.');
       } finally {
         setDownloadingDocId(null);
       }
@@ -1473,6 +1583,7 @@ export default function App() {
                 Boolean(selectedAnnotationId && selectedAnnotationId === draftNewAnnId)
               }
               canDeleteExisting={cloudAuth.isAdmin}
+              cloudFileCount={cloudDocs.filter((c) => !files.some((f) => f.id === c.docId)).length}
               onZoomChange={handleZoomChange}
               onPageChange={(p) => {
                 setActivePage(p);
@@ -1491,6 +1602,7 @@ export default function App() {
               onUpdateAnnotation={handleUpdateAnnotation}
               onDeleteAnnotation={handleDeleteAnnotation}
               onOpenFile={() => fileInputRef.current?.click()}
+              onOpenFileList={() => setShowLeftSidebar(true)}
               onResetToolToSelect={() => setActiveTool('select')}
               onToggleLeftSidebar={() => setShowLeftSidebar((v) => !v)}
               onToggleRightPanel={() => setShowRightPanel((v) => !v)}

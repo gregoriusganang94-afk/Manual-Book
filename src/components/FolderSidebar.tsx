@@ -112,7 +112,13 @@ export function FolderSidebar({
               File Tersimpan
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-              {files.length} file
+              {files.length} file lokal
+              {cloudOnlyDocs.length > 0 && (
+                <>
+                  <span className="mx-1.5" aria-hidden="true">·</span>
+                  {cloudOnlyDocs.length} di cloud
+                </>
+              )}
               {activeDoc?.kind === 'pdf' && (
                 <>
                   <span className="mx-1.5" aria-hidden="true">·</span>
@@ -162,8 +168,8 @@ export function FolderSidebar({
           </div>
         )}
 
-        {/* Search input (only when there are files or bookmarks) */}
-        {(files.length > 0 || (activeMode === 'toc' && hasBookmarks)) && (
+        {/* Search input (when there are local files, cloud files, or bookmarks) */}
+        {(files.length > 0 || cloudDocs.length > 0 || (activeMode === 'toc' && hasBookmarks)) && (
           <div className="relative mt-2.5">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             {activeMode === 'toc' ? (
@@ -364,21 +370,48 @@ export function FolderSidebar({
 
         {activeMode === 'files' && cloudOnlyDocs.length > 0 && (
           <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-            <div className="flex items-center gap-1.5 px-2 text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
-              <Cloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>Tersimpan di Cloud ({cloudOnlyDocs.length})</span>
+            <div className="flex items-center justify-between gap-2 px-2 text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <Cloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span className="truncate">Tersimpan di Cloud ({cloudOnlyDocs.length})</span>
+              </span>
+              {!isAdmin && (
+                <span className="text-[0.625rem] font-medium text-slate-400 shrink-0">
+                  Ketuk untuk buka
+                </span>
+              )}
             </div>
             {cloudOnlyDocs.map((c) => {
               const annCount = annotationCountByDoc[c.docId] ?? 0;
               const isDownloading = downloadingDocId === c.docId;
-              const canDownload = Boolean(c.hasCloudBlob && c.storagePath && onDownloadCloudDoc);
+              const hasBlob = Boolean(
+                c.hasCloudBlob &&
+                  (c.storagePath || (c.storageBackend === 'firestore' && (c.chunkCount ?? 0) > 0))
+              );
+              const canOpen = Boolean(onDownloadCloudDoc);
               return (
-                <div
+                <button
                   key={c.docKey}
-                  className="flex items-center gap-2 p-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40"
+                  type="button"
+                  disabled={!canOpen || isDownloading}
+                  onClick={() => onDownloadCloudDoc?.(c)}
+                  title={
+                    hasBlob
+                      ? `Buka dan baca ${c.name} dari Cloud`
+                      : `Isi file ${c.name} belum tersedia di cloud`
+                  }
+                  className={`w-full flex items-center gap-2 p-2 rounded-lg border text-left transition-colors ${
+                    hasBlob
+                      ? 'border-blue-200/80 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/25 hover:bg-blue-50 dark:hover:bg-blue-950/45 cursor-pointer'
+                      : 'border-dashed border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 cursor-pointer'
+                  } disabled:opacity-65`}
                 >
                   <div className="w-9 h-9 rounded-md shrink-0 bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center">
-                    <Cloud className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    {isDownloading ? (
+                      <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
+                    ) : (
+                      <Cloud className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-[0.78rem] font-medium text-slate-800 dark:text-slate-200 truncate">
@@ -389,28 +422,21 @@ export function FolderSidebar({
                       {annCount > 0 ? ` · ${annCount} catatan` : ''}
                     </div>
                   </div>
-                  {canDownload ? (
-                    <button
-                      type="button"
-                      disabled={isDownloading}
-                      onClick={() => onDownloadCloudDoc?.(c)}
-                      title="Unduh file dari Cloud"
-                      aria-label={`Unduh ${c.name}`}
-                      className="h-8 px-2 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
+                  {hasBlob ? (
+                    <span className="h-8 px-2.5 rounded-md bg-blue-700 text-white text-[0.6875rem] font-semibold inline-flex items-center gap-1 shrink-0">
                       {isDownloading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <CloudDownload className="w-3.5 h-3.5" />
                       )}
-                      <span>{isDownloading ? '...' : 'Unduh'}</span>
-                    </button>
+                      <span>{isDownloading ? 'Memuat' : 'Buka'}</span>
+                    </span>
                   ) : (
-                    <span className="text-[0.625rem] font-medium text-slate-400 shrink-0">
-                      Info saja
+                    <span className="text-[0.625rem] font-medium text-amber-600 dark:text-amber-400 shrink-0">
+                      Belum siap
                     </span>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>

@@ -96,7 +96,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'docKey', 'docId', 'name', 'kind', 'mimeType', 'sizeBytes',
-          'pageCount', 'hasCloudBlob', 'storagePath', 'uploadedBy', 'lastOpenedAt', 'createdAt', 'updatedAt'
+          'pageCount', 'hasCloudBlob', 'storagePath', 'storageBackend', 'chunkCount',
+          'uploadedBy', 'lastOpenedAt', 'createdAt', 'updatedAt'
         ])
         && data.docKey is string
         && data.docKey == docKey
@@ -109,10 +110,31 @@ service cloud.firestore {
         && data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 50000
         && data.hasCloudBlob is bool
         && isOptionalString(data, 'storagePath', 400)
+        && (!('storageBackend' in data) || (data.storageBackend is string && data.storageBackend in ['storage', 'firestore']))
+        && (!('chunkCount' in data) || (data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 20))
         && isValidUsername(data.uploadedBy)
         && isNum(data.lastOpenedAt) && data.lastOpenedAt >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedFileChunk(data, chunkKey) {
+      return data.keys().hasAll([
+          'chunkKey', 'docKey', 'index', 'totalChunks', 'data', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'chunkKey', 'docKey', 'index', 'totalChunks', 'data', 'createdAt'
+        ])
+        && data.chunkKey is string
+        && data.chunkKey == chunkKey
+        && isValidId(data.chunkKey)
+        && isValidId(data.docKey)
+        && data.index is int && data.index >= 0 && data.index < 20
+        && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 20
+        && data.index < data.totalChunks
+        && data.chunkKey == data.docKey + '_' + string(data.index)
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 700000
+        && data.createdAt is timestamp;
     }
 
     function isValidSharedAnnotation(data, annKey) {
@@ -152,8 +174,6 @@ service cloud.firestore {
     }
 
     // ---------- Shared Cloud Workspace Rules ----------
-    // List rules enforce concrete enum `in` query predicates + bounded limit
-    // so Firestore's query planner can prove every returned doc satisfies the rule.
     match /accounts/{accountKey} {
       allow get: if isValidId(accountKey);
       allow list: if existing().role in ['admin', 'user']
@@ -171,15 +191,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Edit account profile, role, or active status
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'role', 'active', 'updatedAt'
           ])
-          // Action: Reset account password hash
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'passwordHash', 'isDefaultAdmin', 'updatedAt'
           ])
-          // Action: Edit profile and reset password together
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'role', 'active', 'passwordHash', 'isDefaultAdmin', 'updatedAt'
           ])
@@ -207,17 +224,28 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Update metadata / cloud upload state
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'pageCount', 'hasCloudBlob', 'storagePath', 'lastOpenedAt', 'updatedAt'
+            'name', 'pageCount', 'hasCloudBlob', 'storagePath', 'storageBackend', 'chunkCount', 'lastOpenedAt', 'updatedAt'
           ])
-          // Action: Touch last opened time
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'lastOpenedAt', 'updatedAt'
           ])
         );
 
       allow delete: if isValidId(docKey);
+    }
+
+    // Immutable bounded binary chunks fetched deterministically by ID (no list scans).
+    match /sharedFileChunks/{chunkKey} {
+      allow get: if isValidId(chunkKey);
+      allow list: if false;
+
+      allow create: if isValidId(chunkKey)
+        && isValidSharedFileChunk(incoming(), chunkKey)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(chunkKey);
     }
 
     match /sharedAnnotations/{annKey} {
@@ -239,11 +267,9 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Edit annotation text, category, or color
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'code', 'note', 'category', 'color', 'updatedBy', 'updatedAtMs', 'updatedAt'
           ])
-          // Action: Reposition or resize geometry
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'page', 'x', 'y', 'w', 'h', 'x2', 'y2', 'points', 'updatedBy', 'updatedAtMs', 'updatedAt'
           ])

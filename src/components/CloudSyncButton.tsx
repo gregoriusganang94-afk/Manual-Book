@@ -218,8 +218,8 @@ export function CloudSyncButton({
           </div>
 
           {storageUnavailable && isAdmin && (
-            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 px-3 py-2 text-[0.6875rem] text-amber-800 dark:text-amber-300 leading-relaxed">
-              Daftar file &amp; anotasi sudah otomatis sinkron ke cloud. Untuk mengunggah isi file PDF/foto agar bisa diunduh di HP lain, aktifkan <strong>Firebase Storage</strong> di konsol cloud.
+            <div className="rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 px-3 py-2 text-[0.6875rem] text-blue-900 dark:text-blue-200 leading-relaxed">
+              Isi file hingga <strong>8,7 MB</strong> disimpan otomatis lewat database cloud agar dapat dibuka semua akun. Untuk file lebih besar, aktifkan <strong>Firebase Storage</strong> di konsol cloud.
             </div>
           )}
 
