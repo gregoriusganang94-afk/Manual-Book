@@ -13,7 +13,12 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  db,
+  getCloudErrorMessage,
+  handleFirestoreError,
+  OperationType,
+} from '../lib/firebase';
 
 export type AccountRole = 'admin' | 'user';
 
@@ -203,10 +208,10 @@ export async function signInWithCredentials(
 
   try {
     await ensureAdminBootstrapped();
-  } catch {
+  } catch (err) {
     return {
       account: null,
-      error: 'Gagal terhubung ke cloud. Periksa koneksi internet Anda.',
+      error: getCloudErrorMessage(err),
     };
   }
 

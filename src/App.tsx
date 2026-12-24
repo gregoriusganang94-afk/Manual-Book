@@ -1303,6 +1303,7 @@ export default function App() {
     return (
       <LoginScreen
         connectionState={cloudAuth.connectionState}
+        connectionNote={cloudAuth.connectionNote}
         isSigningIn={cloudAuth.isSigningIn}
         authError={cloudAuth.authError}
         isDark={isDark}
@@ -1310,6 +1311,7 @@ export default function App() {
         onToggleDark={() => setIsDark((v) => !v)}
         onSignIn={cloudAuth.signIn}
         onClearError={cloudAuth.clearAuthError}
+        onRetryConnection={cloudAuth.retryConnection}
       />
     );
   }

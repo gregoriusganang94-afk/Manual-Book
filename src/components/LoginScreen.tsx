@@ -11,11 +11,13 @@ import {
   Sun,
   Moon,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import type { CloudConnectionState } from '../hooks/useCloudAuth';
 
 interface LoginScreenProps {
   connectionState: CloudConnectionState;
+  connectionNote?: string | null;
   isSigningIn: boolean;
   authError: string | null;
   isDark: boolean;
@@ -23,10 +25,12 @@ interface LoginScreenProps {
   onToggleDark: () => void;
   onSignIn: (username: string, password: string) => Promise<boolean>;
   onClearError: () => void;
+  onRetryConnection?: () => void;
 }
 
 export function LoginScreen({
   connectionState,
+  connectionNote,
   isSigningIn,
   authError,
   isDark,
@@ -34,6 +38,7 @@ export function LoginScreen({
   onToggleDark,
   onSignIn,
   onClearError,
+  onRetryConnection,
 }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -44,13 +49,16 @@ export function LoginScreen({
     void onSignIn(username, password);
   };
 
+  const isDeviceOffline = typeof navigator !== 'undefined' && !navigator.onLine;
   const cloudLabel =
     connectionState === 'connected'
       ? 'Terhubung otomatis ke Cloud'
       : connectionState === 'connecting'
       ? 'Menyambungkan ke Cloud...'
       : connectionState === 'offline'
-      ? 'Tidak ada koneksi internet'
+      ? isDeviceOffline
+        ? 'Tidak ada koneksi internet'
+        : 'Server Cloud belum terjangkau'
       : 'Gangguan koneksi Cloud';
 
   const cloudDotClass =
@@ -62,20 +70,24 @@ export function LoginScreen({
       ? 'bg-amber-500'
       : 'bg-red-500';
 
+  const showConnectionBanner =
+    (connectionState === 'offline' || connectionState === 'error') &&
+    Boolean(connectionNote);
+
   return (
     <div className="fixed inset-0 w-full h-full flex flex-col drafting-surface text-slate-900 dark:text-slate-100 overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Minimal top row */}
       <div className="shrink-0 flex items-center justify-between px-4 py-3">
-        <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+        <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 min-w-0">
           {connectionState === 'offline' ? (
-            <CloudOff className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <CloudOff className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
           ) : connectionState === 'connecting' ? (
-            <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
+            <Loader2 className="w-4 h-4 shrink-0 animate-spin text-blue-600 dark:text-blue-400" />
           ) : (
-            <Cloud className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+            <Cloud className="w-4 h-4 shrink-0 text-blue-700 dark:text-blue-400" />
           )}
-          <span className={`w-2 h-2 rounded-full ${cloudDotClass}`} aria-hidden="true" />
-          <span>{cloudLabel}</span>
+          <span className={`w-2 h-2 rounded-full shrink-0 ${cloudDotClass}`} aria-hidden="true" />
+          <span className="truncate">{cloudLabel}</span>
         </div>
 
         <button
@@ -83,7 +95,7 @@ export function LoginScreen({
           onClick={onToggleDark}
           title={isDark ? 'Mode terang' : 'Mode gelap'}
           aria-label={isDark ? 'Mode terang' : 'Mode gelap'}
-          className="w-10 h-10 rounded-xl flex items-center justify-center bg-white/85 dark:bg-[#131924]/85 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#131924] transition-colors cursor-pointer"
+          className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-white/85 dark:bg-[#131924]/85 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#131924] transition-colors cursor-pointer"
         >
           {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
         </button>
@@ -107,6 +119,36 @@ export function LoginScreen({
               </p>
             </div>
           </div>
+
+          {showConnectionBanner && (
+            <div
+              role="status"
+              className={`rounded-xl border px-3 py-2.5 space-y-2 ${
+                connectionState === 'offline'
+                  ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+                  : 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-900/60 text-red-800 dark:text-red-200'
+              }`}
+            >
+              <div className="flex items-start gap-2 text-xs leading-snug">
+                {connectionState === 'offline' ? (
+                  <CloudOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                )}
+                <span>{connectionNote}</span>
+              </div>
+              {onRetryConnection && (
+                <button
+                  type="button"
+                  onClick={onRetryConnection}
+                  className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-current/20 text-xs font-semibold hover:bg-white/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Coba Lagi</span>
+                </button>
+              )}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
             <div className="space-y-1.5">
